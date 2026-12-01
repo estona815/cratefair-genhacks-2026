@@ -1,0 +1,25 @@
+# CrateFair
+
+CrateFair builds printable packing slips for school book-donation coordinators. Enter anonymous classroom requests and donated lots, with quantities, language codes and reading bands. It runs offline in a current browser. Open `index.html` locally with its adjacent JavaScript and CSS files. No account, installation or network access is required.
+
+## Try the example
+
+Ten of twelve donated copies match the sample requests. Filling each room alphabetically packs ten and leaves Birch with one of its three books. CrateFair also packs ten, assigning Alder 3/5, Birch 2/3, Cedar 2/3 and Willow 3/4. Two level-seven copies remain unassigned. Use **Edit sheets** to change a quantity, language list or level range. Press **Build plan**, then **Export TSV** or **Print slips**. An invalid sheet leaves the last complete plan intact.
+
+## Input
+
+Both sheets use tab-separated fields and the exact headers shown in the editor. Acceptable sizes are 1–12 lots and 1–12 rooms. Copies are integers from 0 to 24 per lot. Each room requests 1–16 copies. Reading levels range from 1 to 8 inclusive. Match the book language against any language in the classroom's list (e.g. en|es). Classroom names and lot labels must be unique within their sheet. These reading bands are organizer-defined and are not a universal reading-level standard. Use fictional or nonidentifying labels. Closing or reloading the tab discards edits.
+
+## Allocation
+
+Each copy is represented by a unit of flow in an inventory-to-classroom graph. Edges between lots and rooms exist only when language and reading level match. The allocator compares **the sorted list of request-fulfillment fractions, smallest first**. For instance, a plan with ratios [1/2, 2/3] is preferred over [1/3, 1]. Equal scores are resolved deterministically by canonical input order. Equal-score allocations can still differ in titles.
+
+For each possible positive fulfillment fraction, we count how many rooms reach it. Compare the counts starting with the smallest threshold. This gives the same ordering as comparing sorted room ratios. A room gaining one copy crosses a consecutive set of thresholds. Reward all crossed thresholds using separate positional digits in base (rooms + 1), which prevents carries. BigInt avoids floating point in the objective; integer cross products compare ratios. Successive shortest augmenting paths optimize those rewards and allow earlier assignments to move via residual edges. The exported plan lists exact copies as well as unassigned stock.
+
+## Check
+
+Run `node --test checks.test.js`. Tests include an independent exhaustive enumeration over 256 small seeded donations, a case requiring reassignment, invalid inputs, row permutations, unmatched lots and a maximum-size sheet. Synthetic examples and oracle checks do not establish coordinator satisfaction or improved reading outcomes. The program cannot assess suitability beyond the input criteria, differentiate book condition, or serve as a student-level recommender. The only baseline is alphabetical first-fit.
+
+## Credits
+
+Created for GenHacks, Open track, during its submission window. OpenAI Codex generated the implementation, sample data, tests and project materials under participant direction. JavaScript, HTML, CSS and Node.js are used. Runtime does not call a model or use a third-party library. Samples are synthetic and include no actual classroom records.
