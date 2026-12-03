@@ -6,3 +6,7 @@
 .packing-name { min-width: 0; overflow-wrap: anywhere; }
 .name-value { white-space: pre-wrap; tab-size: 4; }
 .name-spacing { display: block; margin: .08em 0 .25em; color: #495449; font: normal .8rem/1.35 system-ui, sans-serif; }
+
+/* Long, unbroken spreadsheet labels must fit their packing panel at any width. */
+.room-name, .slip-head > strong, .slip p, #left { overflow-wrap: anywhere; }
+.ratio, .slip-head > span { flex-shrink: 0; }
