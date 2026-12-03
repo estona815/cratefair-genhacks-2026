@@ -7,6 +7,36 @@ function node(tag,txt,cls) {
   return el;
 }
 let sheets={inventory:sampleInventory,requests:sampleRequests}, plan;
+function packingName(name) {
+  if(!/[\t\r\n]| {2}/.test(name)) return document.createTextNode(name);
+  const label=node('span',null,'packing-name');
+  label.append(node('span',name,'name-value'));
+  const notes=[];
+  for(const match of name.matchAll(/\r\n|\r|\n|\t| {2,}/g)) {
+    const gap=match[0];
+    const endings={'\n':'LF','\r':'CR','\r\n':'CRLF'};
+    let kind;
+    if(gap==='\t') kind='Tab';
+    else if(endings[gap]) kind='Line break ('+endings[gap]+')';
+    else kind=gap.length+' spaces';
+    const position=Array.from(name.slice(0,match.index)).length+1;
+    notes.push(kind+' at character '+position);
+  }
+  if(notes.length) label.append(node('span',notes.join(' · '),'name-spacing'));
+  return label;
+}
+function showLots(container,lines,empty) {
+  container.replaceChildren();
+  if(!lines.some(line=>/[\t\r\n]| {2}/.test(line.lot))) {
+    container.textContent=lines.map(line=>line.count+' × '+line.lot).join(' · ') || empty;
+    return;
+  }
+  for(const line of lines) {
+    const item=node('span',null,'packing-line');
+    item.append(node('span',line.count+' ×'),packingName(line.lot));
+    container.append(item);
+  }
+}
 function shortage(box) {
   const missing=box.requested-box.filled;
   if(!missing)return '';
@@ -29,16 +59,21 @@ function render(data,isSample) {
   get('coverage').replaceChildren(); get('boxes').replaceChildren();
   for(const b of plan.boxes) {
     const row=node('div',null,'row'),head=node('div',null,'row-head'),track=node('div',null,'track'),bar=node('div',null,'bar');
-    head.append(node('span',b.room,'room-name'),node('span',b.filled+' / '+b.requested,'ratio'));
+    const room=node('span',null,'room-name');
+    room.append(packingName(b.room));
+    head.append(room,node('span',b.filled+' / '+b.requested,'ratio'));
     bar.style.width=(b.filled/b.requested*100)+'%';track.append(bar);row.append(head,track);get('coverage').append(row);
     const box=node('div',null,'slip'),title=node('div',null,'slip-head');
-    title.append(node('strong',b.room),node('span',b.filled+(b.filled===1?' copy':' copies')));box.append(title);
-    box.append(node('p',b.lines.map(l=>l.count+' × '+l.lot).join('  ·  ') || 'No books assigned.'));
+    const roomTitle=node('strong',null);
+    roomTitle.append(packingName(b.room));
+    title.append(roomTitle,node('span',b.filled+(b.filled===1?' copy':' copies')));box.append(title);
+    const contents=node('p',null);
+    showLots(contents,b.lines,'No books assigned.');box.append(contents);
     if(b.filled<b.requested)box.append(node('small',shortage(b)));
     get('boxes').append(box);
   }
   get('comparison').textContent='Filling rooms alphabetically, with lots in alphabetical order, leaves the lowest room at '+percent(baseline.minimum)+'. This plan reaches '+percent(plan.minimum)+'.';
-  get('left').textContent=plan.remaining.map(b=>b.count+' × '+b.lot).join(' · ') || 'Every donated copy is assigned.';
+  showLots(get('left'),plan.remaining,'Every donated copy is assigned.');
   get('notice').textContent='Plan updated. '+plan.packed+' copies allocated.';
 }
 get('edit').onclick=()=>{get('error').textContent='';get('inventory').value=sheets.inventory;get('requests').value=sheets.requests;get('editor').showModal();};
