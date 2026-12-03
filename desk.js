@@ -52,14 +52,19 @@ get('editForm').onsubmit=e=>{
 get('print').onclick=()=>window.print();
 get('download').onclick=()=>{
   // Avoid spreadsheet formula execution when a pasted label is later opened in a sheet app.
-  const safe=s=>/^[=+@-]/.test(String(s))?"'"+s:String(s);
+  const tsvCell=value=>{
+    // Prefix formula-like text before adding TSV quotes.
+    const text=String(value);
+    const safe=/^[=+@-]/.test(text)?"'"+text:text;
+    return /["\t\r\n]/.test(safe)?'"'+safe.replace(/"/g,'""')+'"':safe;
+  };
   const rows=[['room','lot','copies','requested','missing','note']];
   for(const b of plan.boxes) {
     const lines=b.lines.length?b.lines:[{lot:'',count:0}];
     lines.forEach((line,i)=>rows.push([b.room,line.lot,line.count,i?'':b.requested,i?'':b.requested-b.filled,i?'':shortage(b)]));
   }
   plan.remaining.forEach(b=>rows.push(['',b.lot,b.count,'','','unassigned']));
-  const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(safe).join('\t')).join('\n')+'\n'],{type:'text/tab-separated-values;charset=utf-8'}));
+  const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(tsvCell).join('\t')).join('\n')+'\n'],{type:'text/tab-separated-values;charset=utf-8'}));
   const a=node('a',null);a.href=url;a.download='cratefair-packing.tsv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 render(CrateFair.parse(sampleInventory,sampleRequests),true);

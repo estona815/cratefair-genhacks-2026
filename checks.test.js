@@ -36,6 +36,25 @@ test('reject duplicate labels, invalid bands and unsupported units',()=>{
   for(const s of [sampleInventory+'\nNight Index\ten\t2\t1',sampleInventory.replace('en\t3\t3','en\t0\t3'),sampleInventory.replace('en\t3\t3','en\t3\t1.3')])assert.throws(()=>parse(s,sampleRequests));
   assert.throws(()=>parse(sampleInventory,sampleRequests.replace('en|es','en|en')));assert.throws(()=>parse(sampleInventory,sampleRequests.replace('en\t1\t4','en\t6\t4')));
 });
+test('canonically equivalent room or lot labels are duplicates within their own sheet', () => {
+  const inventoryHeader = 'lot\tlanguage\tlevel\tcopies';
+  const requestHeader = 'room\tlanguages\tlow\thigh\trequested';
+  const lot = 'École\tfr\t2\t4';
+  const classroom = 'École\tfr\t2\t2\t2';
+  const inventory = [inventoryHeader, lot].join('\n');
+  const requests = [requestHeader, classroom, 'Zinnia\tfr\t2\t2\t2'].join('\n');
+
+  assert.throws(() => parse(inventory, requests + '\n' + classroom.normalize('NFD')),
+    /Duplicate name on row 4: École/);
+  assert.throws(() => parse(inventory + '\n' + lot.normalize('NFD'), requests),
+    /Duplicate name on row 3: École/);
+
+  // A classroom and a lot may share a name. Different accents remain distinct.
+  const distinctRequests = requests.replace('Zinnia', 'Ecole');
+  const result = allocate(parse(inventory.normalize('NFD'), distinctRequests.normalize('NFD')));
+  assert.deepEqual(result.boxes.map(box => [box.room, box.filled, box.lines[0].lot]),
+    [['Ecole', 2, 'École'], ['École', 2, 'École']]);
+});
 function order(a,b) {
   for(let i=0;i<a.length;i++) {if(a[i]!==b[i]) return a[i]>b[i]?1:-1;}
   return 0;
@@ -69,4 +88,38 @@ test('largest permitted sheets preserve inventory and finish',()=>{
   const books=Array.from({length:12},(_,i)=>({name:'L'+i,lang:'en',level:i%8+1,copies:24}));
   const rooms=Array.from({length:12},(_,i)=>({name:'R'+i,langs:['en'],low:1,high:8,requested:16}));
   const d={books,rooms},p=allocate(d);assert.equal(p.packed,192);assert.equal(p.minimum,1);verify(d,p);
+});
+
+test('quoted spreadsheet records preserve names and logical rows across CSV and TSV', () => {
+  for (const separator of [',', '\t']) {
+    const field = text => '"' + String(text).replace(/"/g, '""') + '"';
+    const sheet = records => '\uFEFF' + records.map(row => row.map(field).join(separator)).join('\r\n') + '\r\n';
+    const expectedLot = 'Atlas, "A"\tShelf\r\nBlue';
+    const expectedRoom = '"Birch"';
+    const inventory = sheet([['lot','language','level','copies'],[expectedLot,'en',2,1]]);
+    const requests = sheet([['room','languages','low','high','requested'],[expectedRoom,'en',2,2,1]]);
+    const result = allocate(parse(inventory, requests));
+    assert.equal(result.packed, 1);
+    assert.equal(result.boxes[0].room, expectedRoom);
+    assert.deepEqual(result.boxes[0].lines, [{lot:expectedLot,count:1}]);
+  }
+  // A plain comma sheet does not change quantities, fairness, deterministic ordering or leftovers.
+  assert.deepEqual(allocate(parse(sampleInventory.replaceAll('\t',','), sampleRequests)), allocate(demo()));
+});
+
+test('spreadsheet and manually typed forms of the same classroom share an identity', () => {
+  const inventory = 'lot,language,level,copies\nBook,en,1,2';
+  const rows = ['room\tlanguages\tlow\thigh\trequested', '"Room ""B"""\ten\t1\t1\t1',
+                'Room "B"\ten\t1\t1\t1', 'Zinnia\ten\t1\t1\t1'];
+  assert.throws(() => parse(inventory, rows.join('\n')), /Duplicate name on row 3: Room "B"/);
+});
+
+test('malformed quotes, extra trailing columns and forbidden control characters are rejected', () => {
+  const header = 'lot\tlanguage\tlevel\tcopies\n';
+  for (const name of ['"Book', '"Book"x', '"B""C', '"Book" "other"']) {
+    assert.throws(() => parse(header + name + '\ten\t1\t1', sampleRequests), /quot/i);
+  }
+  assert.throws(() => parse(header + 'Book\ten\t1\t1\t\n', sampleRequests), /cells on row 2/);
+  assert.throws(() => parse(header + '"Book\u0001A"\ten\t1\t1', sampleRequests), /cells on row 2/);
+  assert.throws(() => parse(header + '"Book\nShelf"\te\tn\t1\t1', sampleRequests), /cells on row 2/);
 });

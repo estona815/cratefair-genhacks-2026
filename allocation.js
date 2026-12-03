@@ -1,15 +1,51 @@
 'use strict';
 const CrateFair = (() => {
   const compare = (a,b) => a < b ? -1 : a > b ? 1 : 0;
+  function sheetRows(text) {
+    const source = text.replace(/^\uFEFF/, '').replace(/^[\r\n]+|[\r\n]+$/g, '');
+    const header = source.split(/[\r\n]/, 1)[0];
+    const separator = header.includes('\t') ? '\t' : ',';
+    const rows = [];
+    let row = [], cell = '', quoted = false, closed = false;
+    for (let i = 0; i < source.length; i++) {
+      const ch = source[i];
+      if (quoted) {
+        if (ch !== '"') cell += ch;
+        else if (source[i + 1] === '"') { cell += '"'; i++; }
+        else { quoted = false; closed = true; }
+      } else if (ch === separator || ch === '\n' || ch === '\r') {
+        row.push(closed ? cell : cell.trim());
+        cell = ''; closed = false;
+        if (ch !== separator) {
+          rows.push(row); row = [];
+          if (ch === '\r' && source[i + 1] === '\n') i++;
+        }
+      } else if (closed) {
+        throw Error('Unexpected text after a closing quote in record ' + (rows.length + 1) + '.');
+      } else if (ch === '"' && !cell) {
+        quoted = true;
+      } else {
+        // Hand-entered names can contain a literal quote after the first character.
+        cell += ch;
+      }
+    }
+    if (quoted) throw Error('Missing closing quote in record ' + (rows.length + 1) + '.');
+    row.push(closed ? cell : cell.trim());
+    rows.push(row);
+    return rows;
+  }
+
   function parseRows(text, headers, make) {
-    const rows = text.replace(/\r\n?/g, '\n').trim().split('\n');
-    if (rows.shift() !== headers.join('\t')) throw Error('Expected header: ' + headers.join(' | '));
+    const rows = sheetRows(text);
+    const header = rows.shift();
+    if (header.length !== headers.length || headers.some((key,i)=>key!==header[i]))
+      throw Error('Expected header: ' + headers.join(' | '));
     if (!rows.length || rows.length > 12) throw Error('Enter 1 to 12 data rows per sheet.');
     const ids = new Set();
-    const result = rows.map((line,index) => {
-      const cells = line.split('\t').map(cell => cell.trim());
-      if (cells.length !== headers.length || cells.some(v => !v || v.length > 64 || /[\x00-\x1f\x7f]/.test(v)))
-        throw Error('Check the tab-separated cells on row ' + (index+2) + '.');
+    const result = rows.map((cells,index) => {
+      cells[0] = cells[0].trim().normalize('NFC');
+      if (cells.length !== headers.length || cells.some(v => !v.trim() || v.length > 64 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v)))
+        throw Error('Check the spreadsheet cells on row ' + (index+2) + '.');
       if (ids.has(cells[0])) throw Error('Duplicate name on row ' + (index+2) + ': ' + cells[0]);
       ids.add(cells[0]);
       return make(cells);
