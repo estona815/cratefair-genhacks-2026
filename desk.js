@@ -96,9 +96,9 @@ get('print').onclick=()=>window.print();
 get('download').onclick=()=>{
   // Avoid spreadsheet formula execution when a pasted label is later opened in a sheet app.
   const tsvCell=value=>{
-    // Prefix formula-like text before adding TSV quotes.
+    // Escape formula prefixes and literal leading apostrophes before TSV quoting.
     const text=String(value);
-    const safe=/^[=+@-]/.test(text)?"'"+text:text;
+    const safe=/^['=+@-]/.test(text)?"'"+text:text;
     return /["\t\r\n]/.test(safe)?'"'+safe.replace(/"/g,'""')+'"':safe;
   };
   const rows=[['room','lot','copies','requested','missing','note']];
