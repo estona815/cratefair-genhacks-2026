@@ -72,7 +72,13 @@ function render(data,isSample) {
     if(b.filled<b.requested)box.append(node('small',shortage(b)));
     get('boxes').append(box);
   }
-  get('comparison').textContent='Filling rooms alphabetically, with lots in alphabetical order, leaves the lowest room at '+percent(baseline.minimum)+'. This plan reaches '+percent(plan.minimum)+'.';
+  const roundedTie=baseline.minimum!==plan.minimum && percent(baseline.minimum)===percent(plan.minimum);
+  function comparisonShare(result) {
+    if(!roundedTie) return percent(result.minimum);
+    const room=result.boxes.find(box=>box.filled/box.requested===result.minimum);
+    return room.filled+'/'+room.requested+' ('+(100*result.minimum).toFixed(2)+'%)';
+  }
+  get('comparison').textContent='Filling rooms alphabetically, with lots in alphabetical order, leaves the lowest room at '+comparisonShare(baseline)+'. This plan reaches '+comparisonShare(plan)+'.';
   showLots(get('left'),plan.remaining,'Every donated copy is assigned.');
   get('notice').textContent='Plan updated. '+plan.packed+' copies allocated.';
 }
