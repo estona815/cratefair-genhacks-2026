@@ -27,13 +27,15 @@ function packingName(name) {
 }
 function showLots(container,lines,empty) {
   container.replaceChildren();
-  if(!lines.some(line=>/[\t\r\n]| {2}/.test(line.lot))) {
+  if(!lines.some(line=>/[·\t\r\n]| {2}/.test(line.lot))) {
     container.textContent=lines.map(line=>line.count+' × '+line.lot).join(' · ') || empty;
     return;
   }
   for(const line of lines) {
     const item=node('span',null,'packing-line');
-    item.append(node('span',line.count+' ×'),packingName(line.lot));
+    const label=packingName(line.lot);
+    const title=label.nodeType===Node.TEXT_NODE ? node('span',line.lot,'packing-name') : label;
+    item.append(node('span',line.count+' ×'),title);
     container.append(item);
   }
 }
