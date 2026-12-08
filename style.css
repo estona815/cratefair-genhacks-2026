@@ -10,3 +10,8 @@
 /* Long, unbroken spreadsheet labels must fit their packing panel at any width. */
 .room-name, .slip-head > strong, .slip p, #left { overflow-wrap: anywhere; }
 .ratio, .slip-head > span { flex-shrink: 0; }
+
+.sample-print-marker { display: none; }
+@media print {
+  .slip .sample-print-marker { display: block; color: #222; font-weight: 700; }
+}

@@ -68,6 +68,7 @@ function render(data,isSample) {
     const box=node('div',null,'slip'),title=node('div',null,'slip-head');
     const roomTitle=node('strong',null);
     roomTitle.append(packingName(b.room));
+    if(isSample) box.append(node('p','Sample only','sample-print-marker'));
     title.append(roomTitle,node('span',b.filled+(b.filled===1?' copy':' copies')));box.append(title);
     const contents=node('p',null);
     showLots(contents,b.lines,'No books assigned.');box.append(contents);
