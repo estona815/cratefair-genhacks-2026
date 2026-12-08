@@ -65,10 +65,18 @@ const CrateFair = (() => {
     if (!/^[a-z]{2,3}$/.test(s)) throw Error('Use a lowercase language code, for example en, es or ko.');
     return s;
   }
+  function identifiedSheet(name, text, headers, make) {
+    try {
+      return parseRows(text, headers, make);
+    } catch (error) {
+      error.sheet = name;
+      throw error;
+    }
+  }
   function parse(inventory, requests) {
-    const books = parseRows(inventory,['lot','language','level','copies'], ([name,lang,level,copies]) =>
+    const books = identifiedSheet('inventory',inventory,['lot','language','level','copies'], ([name,lang,level,copies]) =>
       ({name,lang:language(lang),level:integer(level,1,8),copies:integer(copies,0,24)}));
-    const rooms = parseRows(requests,['room','languages','low','high','requested'], ([name,langs,low,high,requested]) => {
+    const rooms = identifiedSheet('requests',requests,['room','languages','low','high','requested'], ([name,langs,low,high,requested]) => {
       const accepted = langs.split('|').map(language); low=integer(low,1,8); high=integer(high,1,8);
       if (low > high || new Set(accepted).size !== accepted.length) throw Error('Check the reading range or repeated languages for ' + name + '.');
       return {name,langs:accepted,low,high,requested:integer(requested,1,16)};

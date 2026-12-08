@@ -95,13 +95,34 @@ function render(data) {
   showLots(get('left'),plan.remaining,'Every donated copy is assigned.');
   get('notice').textContent='Plan updated. '+plan.packed+' copies allocated.';
 }
-get('edit').onclick=()=>{get('error').textContent='';get('inventory').value=sheets.inventory;get('requests').value=sheets.requests;get('editor').showModal();};
+function clearSheetError() {
+  get('error').textContent='';
+  for (const id of ['inventory','requests']) {
+    get(id).removeAttribute('aria-invalid');
+    get(id).removeAttribute('aria-errormessage');
+  }
+}
+get('edit').onclick=()=>{clearSheetError();get('inventory').value=sheets.inventory;get('requests').value=sheets.requests;get('editor').showModal();};
 get('cancel').onclick=()=>get('editor').close();
-get('reset').onclick=()=>{get('inventory').value=sampleInventory;get('requests').value=sampleRequests;get('error').textContent='';};
+get('reset').onclick=()=>{get('inventory').value=sampleInventory;get('requests').value=sampleRequests;clearSheetError();};
+get('editForm').addEventListener('input',event=>{
+  if (event.target.hasAttribute('aria-invalid')) clearSheetError();
+});
 get('editForm').onsubmit=e=>{
   e.preventDefault();const inventory=get('inventory').value,requests=get('requests').value;
+  clearSheetError();
   try{const data=CrateFair.parse(inventory,requests);render(data);sheets={inventory,requests};get('editor').close();}
-  catch(error){get('error').textContent=error.message;}
+  catch(error){
+    const sheetLabels={inventory:'Donated lots',requests:'Classroom requests'};
+    const label=sheetLabels[error.sheet];
+    get('error').textContent=label?label+' · '+error.message:error.message;
+    if (label) {
+      const field=get(error.sheet);
+      field.setAttribute('aria-invalid','true');
+      field.setAttribute('aria-errormessage','error');
+      field.focus();
+    }
+  }
 };
 get('print').onclick=()=>window.print();
 get('download').onclick=()=>{
