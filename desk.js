@@ -6,7 +6,15 @@ function node(tag,txt,cls) {
   if(cls) el.className=cls;
   return el;
 }
-let sheets={inventory:sampleInventory,requests:sampleRequests}, plan;
+const sampleData=CrateFair.parse(sampleInventory,sampleRequests);
+function sheetKey(data) {
+  return JSON.stringify({
+    books:data.books,
+    rooms:data.rooms.map(room=>({...room,langs:[...room.langs].sort()})),
+  });
+}
+const sampleKey=sheetKey(sampleData);
+let sheets={inventory:sampleInventory,requests:sampleRequests}, plan, samplePlan;
 function packingName(name) {
   if(!/[\t\r\n]| {2}/.test(name)) return document.createTextNode(name);
   const label=node('span',null,'packing-name');
@@ -50,8 +58,10 @@ function shortage(box) {
   if(shared)parts.push(shared+' shared with other classrooms');
   return missing+' missing · '+parts.join(', ')+'.';
 }
-function render(data,isSample) {
+function render(data) {
   plan=CrateFair.allocate(data);
+  const isSample=sheetKey(data)===sampleKey;
+  samplePlan=isSample;
   const baseline=CrateFair.firstFit(data);
   get('sheet').textContent=isSample?'Sample donation':'Your donation';
   const percent=v=>Math.round(100*v)+'%';
@@ -90,7 +100,7 @@ get('cancel').onclick=()=>get('editor').close();
 get('reset').onclick=()=>{get('inventory').value=sampleInventory;get('requests').value=sampleRequests;get('error').textContent='';};
 get('editForm').onsubmit=e=>{
   e.preventDefault();const inventory=get('inventory').value,requests=get('requests').value;
-  try{const data=CrateFair.parse(inventory,requests);render(data,inventory===sampleInventory&&requests===sampleRequests);sheets={inventory,requests};get('editor').close();}
+  try{const data=CrateFair.parse(inventory,requests);render(data);sheets={inventory,requests};get('editor').close();}
   catch(error){get('error').textContent=error.message;}
 };
 get('print').onclick=()=>window.print();
@@ -108,7 +118,14 @@ get('download').onclick=()=>{
     lines.forEach((line,i)=>rows.push([b.room,line.lot,line.count,i?'':b.requested,i?'':b.requested-b.filled,i?'':shortage(b)]));
   }
   plan.remaining.forEach(b=>rows.push(['',b.lot,b.count,'','','unassigned']));
+  if(samplePlan) {
+    for(const row of rows.slice(1)) {
+      row[5]=row[5]?'Sample only · '+row[5]:'Sample only';
+    }
+  }
   const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(tsvCell).join('\t')).join('\n')+'\n'],{type:'text/tab-separated-values;charset=utf-8'}));
-  const a=node('a',null);a.href=url;a.download='cratefair-packing.tsv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const a=node('a',null);a.href=url;
+  a.download=samplePlan?'cratefair-sample-packing.tsv':'cratefair-packing.tsv';
+  a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-render(CrateFair.parse(sampleInventory,sampleRequests),true);
+render(sampleData);
