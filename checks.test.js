@@ -141,3 +141,16 @@ test('interior empty rows and incomplete trailing records still fail validation'
   assert.throws(() => parse(header+book+'\n\t\t\t\nB\ten\t3\t2', sampleRequests), /row 3/);
   assert.throws(() => parse(header+book+'\nB\ten\t3\t', sampleRequests), /row 3/);
 });
+
+test('sheet errors locate the logical input row and the field to correct', () => {
+  const inventory = 'lot,language,level,copies\n"First\nShelf",en,2,4\nSecond,en,9,5';
+  const requests = 'room,languages,low,high,requested\nA,en,1,8,3\nB,en|en,1,8,3';
+  assert.throws(() => parse(inventory, sampleRequests), {
+    sheet: 'inventory',
+    message: 'Row 3 · Reading level: expected a whole number from 1 to 8.',
+  });
+  assert.throws(() => parse(sampleInventory, requests), {
+    sheet: 'requests',
+    message: 'Row 3 · Languages: remove repeated codes.',
+  });
+});

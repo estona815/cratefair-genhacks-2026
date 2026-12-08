@@ -52,17 +52,22 @@ const CrateFair = (() => {
         throw Error('Check the spreadsheet cells on row ' + (index+2) + '.');
       if (ids.has(cells[0])) throw Error('Duplicate name on row ' + (index+2) + ': ' + cells[0]);
       ids.add(cells[0]);
-      return make(cells);
+      try {
+        return make(cells);
+      } catch (error) {
+        throw Error('Row ' + (index+2) + ' · ' + error.message, {cause:error});
+      }
     });
     return result.sort((a,b) => compare(a.name,b.name));
   }
-  function integer(s,min,max) {
+  function integer(s,min,max,field) {
     const n = Number(s);
-    if (!/^([1-9][0-9]*|0)$/.test(s) || n < min || n > max) throw Error('Expected a whole number from ' + min + ' to ' + max + '.');
+    if (!/^([1-9][0-9]*|0)$/.test(s) || n < min || n > max)
+      throw Error(field + ': expected a whole number from ' + min + ' to ' + max + '.');
     return n;
   }
-  function language(s) {
-    if (!/^[a-z]{2,3}$/.test(s)) throw Error('Use a lowercase language code, for example en, es or ko.');
+  function language(s,field) {
+    if (!/^[a-z]{2,3}$/.test(s)) throw Error(field + ': use a lowercase code, for example en, es or ko.');
     return s;
   }
   function identifiedSheet(name, text, headers, make) {
@@ -75,11 +80,13 @@ const CrateFair = (() => {
   }
   function parse(inventory, requests) {
     const books = identifiedSheet('inventory',inventory,['lot','language','level','copies'], ([name,lang,level,copies]) =>
-      ({name,lang:language(lang),level:integer(level,1,8),copies:integer(copies,0,24)}));
+      ({name,lang:language(lang,'Language'),level:integer(level,1,8,'Reading level'),copies:integer(copies,0,24,'Copies')}));
     const rooms = identifiedSheet('requests',requests,['room','languages','low','high','requested'], ([name,langs,low,high,requested]) => {
-      const accepted = langs.split('|').map(language); low=integer(low,1,8); high=integer(high,1,8);
-      if (low > high || new Set(accepted).size !== accepted.length) throw Error('Check the reading range or repeated languages for ' + name + '.');
-      return {name,langs:accepted,low,high,requested:integer(requested,1,16)};
+      const accepted = langs.split('|').map(code => language(code,'Languages'));
+      low=integer(low,1,8,'Lowest reading level'); high=integer(high,1,8,'Highest reading level');
+      if (low > high) throw Error('Reading range: the lowest level cannot exceed the highest level.');
+      if (new Set(accepted).size !== accepted.length) throw Error('Languages: remove repeated codes.');
+      return {name,langs:accepted,low,high,requested:integer(requested,1,16,'Requested copies')};
     });
     return {books,rooms};
   }
