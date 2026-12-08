@@ -40,6 +40,10 @@ const CrateFair = (() => {
     const header = rows.shift();
     if (header.length !== headers.length || headers.some((key,i)=>key!==header[i]))
       throw Error('Expected header: ' + headers.join(' | '));
+    // Spreadsheet selections may include empty rows after the entered records.
+    while (rows.length && rows[rows.length - 1].every(cell => !cell.trim())) {
+      rows.pop();
+    }
     if (!rows.length || rows.length > 12) throw Error('Enter 1 to 12 data rows per sheet.');
     const ids = new Set();
     const result = rows.map((cells,index) => {

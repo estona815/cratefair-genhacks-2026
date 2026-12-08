@@ -123,3 +123,21 @@ test('malformed quotes, extra trailing columns and forbidden control characters 
   assert.throws(() => parse(header + '"Book\u0001A"\ten\t1\t1', sampleRequests), /cells on row 2/);
   assert.throws(() => parse(header + '"Book\nShelf"\te\tn\t1\t1', sampleRequests), /cells on row 2/);
 });
+
+test('empty trailing spreadsheet rows do not count toward the row limit', () => {
+  const inventory = 'lot\tlanguage\tlevel\tcopies\n' +
+    Array.from({length:12}, (_, i) => 'Lot '+i+'\ten\t3\t1').join('\n');
+  const requests = 'room,languages,low,high,requested\nLibrary,en,2,5,2';
+  assert.deepEqual(
+    parse(inventory+'\n\t\t\t\r\n\t\t\t', requests+'\n,,,,\n   '),
+    parse(inventory, requests)
+  );
+});
+
+test('interior empty rows and incomplete trailing records still fail validation', () => {
+  const header = 'lot\tlanguage\tlevel\tcopies\n';
+  const book = 'A\ten\t3\t1';
+  assert.throws(() => parse(header+'\t\t\t', sampleRequests), /1 to 12 data rows/);
+  assert.throws(() => parse(header+book+'\n\t\t\t\nB\ten\t3\t2', sampleRequests), /row 3/);
+  assert.throws(() => parse(header+book+'\nB\ten\t3\t', sampleRequests), /row 3/);
+});
