@@ -45,7 +45,7 @@ const CrateFair = (() => {
       rows.pop();
     }
     if (!rows.length || rows.length > 12) throw Error('Enter 1 to 12 data rows per sheet.');
-    const ids = new Set();
+    const ids = new Map();
     const result = rows.map((cells,index) => {
       cells[0] = cells[0].trim().normalize('NFC');
       if (cells.length !== headers.length || cells.some(v => !v.trim() || v.length > 64 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v)))
@@ -53,8 +53,13 @@ const CrateFair = (() => {
       // A label needs a visible base character, but may also include joiners or accents.
       if (!/[^\s\p{Default_Ignorable_Code_Point}\p{Mark}]/u.test(cells[0]))
         throw Error('Use a visible name on row ' + (index+2) + '.');
-      if (ids.has(cells[0])) throw Error('Duplicate name on row ' + (index+2) + ': ' + cells[0]);
-      ids.add(cells[0]);
+      // These three format characters can change line breaks but add no label glyph.
+      const labelKey = cells[0].replace(/[\u200B\u2060\uFEFF]/g, '');
+      if (ids.has(labelKey)) {
+        const kind = ids.get(labelKey) === cells[0] ? 'Duplicate name' : 'Names look identical';
+        throw Error(kind + ' on row ' + (index+2) + ': ' + labelKey);
+      }
+      ids.set(labelKey, cells[0]);
       try {
         return make(cells);
       } catch (error) {

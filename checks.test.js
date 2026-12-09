@@ -76,6 +76,23 @@ function order(a,b) {
   for(let i=0;i<a.length;i++) {if(a[i]!==b[i]) return a[i]>b[i]?1:-1;}
   return 0;
 }
+test('names differing only by invisible break markers cannot share a sheet', () => {
+  const inventory = 'lot,language,level,copies\nAtlas,en,2,2';
+  const requests = 'room,languages,low,high,requested\nOak,en,2,2,1';
+  for (const marker of ['\u200B', '\u2060', '\uFEFF']) {
+    assert.throws(() => parse(inventory, requests + '\nO' + marker + 'ak,en,2,2,1'), {
+      sheet: 'requests', message: 'Names look identical on row 3: Oak',
+    });
+    assert.throws(() => parse(inventory + '\nAt' + marker + 'las,en,2,1', requests), {
+      sheet: 'inventory', message: 'Names look identical on row 3: Atlas',
+    });
+  }
+  // A distinct label keeps its marker rather than rewriting the supplied text.
+  const plan = allocate(parse(inventory, requests + '\nB\u200Birch,en,2,2,1'));
+  assert.deepEqual(plan.boxes.map(box => box.room), ['B\u200Birch', 'Oak']);
+  const glyphVariants = allocate(parse(inventory, requests + '\n👩‍🏫,en,2,2,1\n👩🏫,en,2,2,1'));
+  assert.equal(glyphVariants.boxes.length, 3);
+});
 // Enumerate every placement, including the choice to leave a copy unused.
 // This oracle shares no graph, frequency threshold, or optimization code.
 function oracle(d) {
