@@ -55,6 +55,23 @@ test('canonically equivalent room or lot labels are duplicates within their own 
   assert.deepEqual(result.boxes.map(box => [box.room, box.filled, box.lines[0].lot]),
     [['Ecole', 2, 'École'], ['École', 2, 'École']]);
 });
+test('packing labels need a visible character and preserve valid joined names', () => {
+  const inventory = name => 'lot,language,level,copies\n' + name + ',en,2,1';
+  const requests = name => 'room,languages,low,high,requested\n' + name + ',en,2,2,1';
+  for (const hidden of ['\u200B', '\uFE0F', '\u200D\u0301']) {
+    assert.throws(() => parse(inventory(hidden), requests('Room A')), {
+      sheet: 'inventory', message: 'Use a visible name on row 2.',
+    });
+    assert.throws(() => parse(inventory('Lot A'), requests(hidden)), {
+      sheet: 'requests', message: 'Use a visible name on row 2.',
+    });
+  }
+  const lot = '👩‍🏫 Donation';
+  const room = 'École 한글';
+  const plan = allocate(parse(inventory(lot), requests(room)));
+  assert.equal(plan.boxes[0].room, room);
+  assert.deepEqual(plan.boxes[0].lines, [{lot, count: 1}]);
+});
 function order(a,b) {
   for(let i=0;i<a.length;i++) {if(a[i]!==b[i]) return a[i]>b[i]?1:-1;}
   return 0;

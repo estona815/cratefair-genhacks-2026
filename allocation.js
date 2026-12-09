@@ -50,6 +50,9 @@ const CrateFair = (() => {
       cells[0] = cells[0].trim().normalize('NFC');
       if (cells.length !== headers.length || cells.some(v => !v.trim() || v.length > 64 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v)))
         throw Error('Check the spreadsheet cells on row ' + (index+2) + '.');
+      // A label needs a visible base character, but may also include joiners or accents.
+      if (!/[^\s\p{Default_Ignorable_Code_Point}\p{Mark}]/u.test(cells[0]))
+        throw Error('Use a visible name on row ' + (index+2) + '.');
       if (ids.has(cells[0])) throw Error('Duplicate name on row ' + (index+2) + ': ' + cells[0]);
       ids.add(cells[0]);
       try {
