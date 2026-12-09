@@ -15,17 +15,20 @@ function sheetKey(data) {
 }
 const sampleKey=sheetKey(sampleData);
 let sheets={inventory:sampleInventory,requests:sampleRequests}, plan, samplePlan;
+const labelMarkers=/[\t\r\n\u200C\u200D]| {2}/;
 function packingName(name) {
-  if(!/[\t\r\n]| {2}/.test(name)) return document.createTextNode(name);
+  if(!labelMarkers.test(name)) return document.createTextNode(name);
   const label=node('span',null,'packing-name');
   label.append(node('span',name,'name-value'));
   const notes=[];
-  for(const match of name.matchAll(/\r\n|\r|\n|\t| {2,}/g)) {
+  for(const match of name.matchAll(/\r\n|\r|\n|\t|\u200C|\u200D| {2,}/g)) {
     const gap=match[0];
     const endings={'\n':'LF','\r':'CR','\r\n':'CRLF'};
     let kind;
     if(gap==='\t') kind='Tab';
     else if(endings[gap]) kind='Line break ('+endings[gap]+')';
+    else if(gap==='\u200C') kind='Zero-width non-joiner';
+    else if(gap==='\u200D') kind='Zero-width joiner';
     else kind=gap.length+' spaces';
     const position=Array.from(name.slice(0,match.index)).length+1;
     notes.push(kind+' at character '+position);
@@ -35,7 +38,7 @@ function packingName(name) {
 }
 function showLots(container,lines,empty) {
   container.replaceChildren();
-  if(!lines.some(line=>/[·\t\r\n]| {2}/.test(line.lot))) {
+  if(!lines.some(line=>line.lot.includes('·') || labelMarkers.test(line.lot))) {
     container.textContent=lines.map(line=>line.count+' × '+line.lot).join(' · ') || empty;
     return;
   }
