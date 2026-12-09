@@ -13,5 +13,6 @@
 
 .sample-print-marker { display: none; }
 @media print {
+  #editor, #editor::backdrop { display: none !important; }
   .slip .sample-print-marker { display: block; color: #222; font-weight: 700; }
 }
