@@ -53,8 +53,8 @@ const CrateFair = (() => {
       // A label needs a visible base character, but may also include joiners or accents.
       if (!/[^\s\p{Default_Ignorable_Code_Point}\p{Mark}]/u.test(cells[0]))
         throw Error('Use a visible name on row ' + (index+2) + '.');
-      // These three format characters can change line breaks but add no label glyph.
-      const labelKey = cells[0].replace(/[\u200B\u2060\uFEFF]/g, '');
+      // Break controls and no-break spaces can leave printed labels indistinguishable.
+      const labelKey = cells[0].replace(/[\u200B\u2060\uFEFF]/g, '').replace(/\u00A0/g, ' ');
       if (ids.has(labelKey)) {
         const kind = ids.get(labelKey) === cells[0] ? 'Duplicate name' : 'Names look identical';
         throw Error(kind + ' on row ' + (index+2) + ': ' + labelKey);

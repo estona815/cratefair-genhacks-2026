@@ -93,6 +93,20 @@ test('names differing only by invisible break markers cannot share a sheet', () 
   const glyphVariants = allocate(parse(inventory, requests + '\n👩‍🏫,en,2,2,1\n👩🏫,en,2,2,1'));
   assert.equal(glyphVariants.boxes.length, 3);
 });
+test('ordinary and no-break spaces cannot create indistinguishable packing labels', () => {
+  const inventory = 'lot,language,level,copies\nAtlas A,en,2,2';
+  const requests = 'room,languages,low,high,requested\nOak A,en,2,2,1';
+  assert.throws(() => parse(inventory, requests + '\nOak\u00a0A,en,2,2,1'), {
+    sheet: 'requests', message: 'Names look identical on row 3: Oak A',
+  });
+  assert.throws(() => parse(inventory + '\nAtlas\u00a0A,en,2,1', requests), {
+    sheet: 'inventory', message: 'Names look identical on row 3: Atlas A',
+  });
+  const plan = allocate(parse(inventory.replace('Atlas A', 'Atlas\u00a0A'),
+    requests.replace('Oak A', 'Oak\u00a0A')));
+  assert.equal(plan.boxes[0].room, 'Oak\u00a0A');
+  assert.equal(plan.boxes[0].lines[0].lot, 'Atlas\u00a0A');
+});
 // Enumerate every placement, including the choice to leave a copy unused.
 // This oracle shares no graph, frequency threshold, or optimization code.
 function oracle(d) {
