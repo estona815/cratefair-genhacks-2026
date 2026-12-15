@@ -1,6 +1,8 @@
 # CrateFair
 
-CrateFair builds printable packing slips for school book-donation coordinators. Enter anonymous classroom requests and donated lots, with quantities, language codes and reading bands. It runs offline in a current browser. Open `index.html` locally with its adjacent JavaScript and CSS files. No account, installation or network access is required.
+CrateFair builds printable packing slips for school book-donation coordinators. Enter anonymous classroom requests and donated lots, with quantities, language codes and reading bands. [Open the packing desk](https://estona815.github.io/cratefair-genhacks-2026/packing.html) or [download the tested ZIP](https://github.com/estona815/cratefair-genhacks-2026/archive/27a46d5948cee0e1e3084fab139cbccb6040cb66.zip), extract it and open **packing.html**. This file works on its own in a current browser, without installation or a network connection.
+
+**Check before packing.** Choose **Edit sheets**, replace the donated lots with `DRAFT`, then choose **Build plan**. With the error visible, open the browser’s print preview. It should show only “Packing slips paused”. Close the preview and cancel the edit. Preview again to see the original slips. The older `index.html` can print a previous plan during an edit, so use **packing.html** for packing runs.
 
 ## Try the example
 
