@@ -39,6 +39,14 @@
 #policies .gain{color:#075f43;font-weight:650}
 #policies .loss{color:#8b310c;font-weight:650}
 #policies :focus-visible{outline:3px solid #0d5746;outline-offset:3px}
+#ties{margin-top:16px;padding-top:12px;border-top:1px solid #cfc1a4;color:#253c35}
+#ties summary{cursor:pointer;font-weight:700}
+#ties p{font-size:14px;line-height:1.45;margin:10px 0}
+#limits>div{padding:8px 4px;border-top:1px solid #d4c9b6;overflow-wrap:anywhere}
+#limits span{display:block;font-variant-numeric:tabular-nums}
+#limits .variable{background:#fff0ce;border-left:4px solid #926100;padding-left:9px}
+#ties summary:focus-visible{outline:3px solid #0d5746;outline-offset:3px}
+@media print{#ties{display:none!important}}
 </style></head>
 <body><header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true">▥</span>CrateFair</div><span class="descriptor">Book donation packing desk</span><button type="button" id="print">Print slips</button></div></header>
 <main><div class="title-row"><div><p id="sheet">Sample donation</p><h1>Pack the book crates.</h1><div class="lede">Match donated books to classroom requests by language and reading level.</div></div><button id="edit" type="button" class="primary">Edit sheets <span aria-hidden="true">↗</span></button></div>
@@ -50,6 +58,11 @@
 <p id="rule"></p>
 <div id="review" role="status"></div>
 <p>Comparison only. The slips and export always use the CrateFair plan.</p>
+</details>
+<details id="ties"><summary>Could an equally fair plan give a room more?</summary>
+<p>Keep the same number packed and the same list of filled shares sorted from lowest to highest. How few or how many copies could each room get?</p>
+<div id="limits" role="status"></div>
+<p>Read one room at a time. The maximums may require different plans. This does not check which titles are interchangeable. Slips and export stay unchanged.</p>
 </details></div></section>
 <section class="panel slips"><div class="subhead"><h2>Packing slips</h2><button id="download" type="button">Export TSV</button></div><div id="boxes"></div></section></div>
 <section class="lower"><h2>Books left on the shelf</h2><p id="left"></p></section>
@@ -161,7 +174,7 @@ const CrateFair = (() => {
 
   // Successive shortest augmenting paths. Reverse edges let a later placement move
   // a flexible lot out of a box when a more restricted request needs it.
-  function allocate(data) {
+  function allocate(data, target=-1, direction=0) {
     const {books,rooms}=data, firstRoom=1+books.length, sink=firstRoom+rooms.length;
     const graph=Array.from({length:sink+1},()=>[]);
     function edge(from,to,capacity,cost) {
@@ -187,6 +200,9 @@ const CrateFair = (() => {
         levels.forEach(([a,b],i)=>{
           if ((unit-1)*b<a*r.requested && a*r.requested<=unit*b) reward+=weights[i];
         });
+        // One room gets at most 16 books. Scaling by 17 makes its count
+        // a strict tie-break after the entire sorted coverage vector.
+        if(target>=0)reward=17n*reward+(j===target?BigInt(direction):0n);
         edge(firstRoom+j,sink,1,-reward);
       }
     });
@@ -439,6 +455,28 @@ function compareRooms(data,baseline,plan){
  menu.onchange=update;
  update();
 }
+function tieAudit(data, current) {
+ const panel=get('ties'), view=get('limits');
+ view.replaceChildren();
+ const update=()=>{
+  if(!panel.open || view.childElementCount)return;
+  const rows=data.rooms.map((room,j)=>{
+   const count=direction=>CrateFair.allocate(data,j,direction).boxes[j].filled;
+   return {name:room.name,lo:count(-1),hi:count(1),chosen:current.boxes[j].filled};
+  });
+  const n=rows.filter(r=>r.lo!==r.hi).length;
+  view.append(node('strong',n?n+' rooms can change counts':'All room counts are fixed'));
+  rows.forEach(({name,lo,hi,chosen})=>{
+   const line=node('div',null,lo===hi?'fixed':'variable');
+   const title=node('b',null);
+   title.append(packingName(name));
+   line.append(title,node('span','Packed '+chosen+' · '+(lo===hi?'fixed at '+lo:'range '+lo+'–'+hi)));
+   view.append(line);
+  });
+ };
+ panel.ontoggle=update;
+ update();
+}
 function render(data) {
   plan=CrateFair.allocate(data);
   const isSample=sheetKey(data)===sampleKey;
@@ -446,6 +484,7 @@ function render(data) {
   if(get('floor-proof'))explainFloor(data,plan);
   const baseline=CrateFair.firstFit(data);
   compareRooms(data,baseline,plan);
+  tieAudit(data,plan);
   const code=packingCode(plan);
   get('sheet').textContent=(isSample?'Sample donation':'Your donation')+' · Plan '+code;
   const percent=v=>Math.round(100*v)+'%';
