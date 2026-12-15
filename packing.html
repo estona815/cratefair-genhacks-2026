@@ -29,11 +29,28 @@
   body.edit-open main,body:has(#editor[open]) main {display:none!important}
   body.edit-open .print-hold,body:has(#editor[open]) .print-hold {display:block!important;color:black;font:16pt/1.4 sans-serif}
 }
+#policies{margin:12px 0 2px;border-top:1px solid #cfc1a4;padding-top:10px;color:#253c35}
+#policies summary{cursor:pointer;font-weight:700}
+#policies select{display:block;width:100%;max-width:100%;min-width:0;font:inherit;color:inherit;background:white;padding:8px 4px;border:1px solid #736849;border-radius:6px}
+#policies label{display:block;margin:10px 0 4px;font-weight:600}
+#policies p{font-size:14px;line-height:1.45;margin:8px 0}
+#policies .trade{padding:8px 0;border-top:1px solid #d4c9b6;overflow-wrap:anywhere}
+#policies .trade span{display:block;font-variant-numeric:tabular-nums}
+#policies .gain{color:#075f43;font-weight:650}
+#policies .loss{color:#8b310c;font-weight:650}
+#policies :focus-visible{outline:3px solid #0d5746;outline-offset:3px}
 </style></head>
 <body><header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true">▥</span>CrateFair</div><span class="descriptor">Book donation packing desk</span><button type="button" id="print">Print slips</button></div></header>
 <main><div class="title-row"><div><p id="sheet">Sample donation</p><h1>Pack the book crates.</h1><div class="lede">Match donated books to classroom requests by language and reading level.</div></div><button id="edit" type="button" class="primary">Edit sheets <span aria-hidden="true">↗</span></button></div>
 <section class="summary" aria-label="Plan summary"><div><span>Copies packed</span><strong id="packed"></strong></div><div><span>Lowest request filled</span><strong id="floor"></strong></div><div><span>Unassigned copies</span><strong id="unused"></strong></div></section>
-<div class="grid"><section class="panel"><h2>Classroom coverage</h2><p>Filled copies out of the quantity requested.</p><div id="coverage"></div><div class="compare"><strong>Order matters</strong><p id="comparison"></p></div></section>
+<div class="grid"><section class="panel"><h2>Classroom coverage</h2><p>Filled copies out of the quantity requested.</p><div id="coverage"></div><div class="compare"><strong>Order matters</strong><p id="comparison"></p>
+<details id="policies"><summary>Who gets more or fewer books?</summary>
+<label for="policy">Compare this plan with</label>
+<select id="policy"><option value="cycle">Taking turns</option><option value="first">Alphabetical first-fit</option><option value="priority">Lowest share first</option></select>
+<p id="rule"></p>
+<div id="review" role="status"></div>
+<p>Comparison only. The slips and export always use the CrateFair plan.</p>
+</details></div></section>
 <section class="panel slips"><div class="subhead"><h2>Packing slips</h2><button id="download" type="button">Export TSV</button></div><div id="boxes"></div></section></div>
 <section class="lower"><h2>Books left on the shelf</h2><p id="left"></p></section>
 <section id="floor-proof" class="lower" hidden></section>
@@ -360,12 +377,75 @@ function explainFloor(data,result) {
     node('p','Available '+supply+' · Required '+need+' · Short by '+(need-supply)+'. Repacking alone cannot raise the minimum.'));
 }
 
+function pack({books,rooms}, priority) {
+  const left = books.map(b=>b.copies)
+  const filled = rooms.map(()=>0)
+  const accepts = rooms.map(r=>books.map(b=>CrateFair.eligible(b,r)))
+  const available = i=>filled[i]<rooms[i].requested &&
+    left.some((n,j)=>n>0 && accepts[i][j])
+  const ids = rooms.map((_,i)=>i)
+  for (;;) {
+    const open = ids.filter(available)
+    if (!open.length) return filled
+    if (priority) {
+      // Lowest current fraction, then fewest remaining eligible copies.
+      const supply = i=>left.reduce((s,n,j)=>s+(accepts[i][j]?n:0),0)
+      open.sort((i,j)=>filled[i]*rooms[j].requested-filled[j]*rooms[i].requested ||
+        supply(i)-supply(j) || i-j)
+      open.length=1
+    }
+    for (const i of open) {
+      if (!available(i)) continue
+      const options = left.map((_,j)=>j).filter(j=>left[j]>0 && accepts[i][j])
+      if (priority) {
+        // Prefer the lot needed by the fewest still-unfilled rooms.
+        const uses = j=>ids.filter(k=>filled[k]<rooms[k].requested && accepts[k][j]).length
+        options.sort((x,y)=>uses(x)-uses(y) || x-y)
+      }
+      left[options[0]]--
+      filled[i]++
+    }
+  }
+}
+
+function compareRooms(data,baseline,plan){
+ const menu=get('policy');
+ const rules={
+  first:'Fill one room at a time. Follow alphabetical room and lot order.',
+  cycle:'Give each room one eligible copy per round in alphabetical order. Use the first matching lot alphabetically.',
+  priority:'Serve the lowest current share first. Break ties by fewer compatible copies left. Prefer lots useful to fewer unfilled rooms. Resolve remaining ties alphabetically.'
+ };
+ const proposed=plan.boxes.map(b=>b.filled);
+ function floor(counts){
+  const i=counts.reduce((a,n,j)=>n*data.rooms[a].requested<counts[a]*data.rooms[j].requested?j:a,0);
+  return counts[i]+'/'+data.rooms[i].requested;
+ }
+ function update(){
+  const ref=menu.value==='first'?baseline.boxes.map(b=>b.filled):pack(data,menu.value==='priority');
+  get('rule').textContent=rules[menu.value];
+  const view=get('review');
+  const equal=ref.every((x,i)=>x===proposed[i]);
+  view.replaceChildren(node('strong',equal?'Same counts in every room':'Different classroom counts'));
+  view.append(node('p',menu.selectedOptions[0].textContent+' → CrateFair'));
+  view.append(node('p','Packed: '+ref.reduce((x,y)=>x+y,0)+' → '+plan.packed+' · Lowest share: '+floor(ref)+' → '+floor(proposed)));
+  data.rooms.forEach((room,i)=>{
+   const row=node('div',null,'trade'),diff=proposed[i]-ref[i];
+   const title=node('b',null);
+   title.append(packingName(room.name));
+   row.append(title,node('span',ref[i]+' → '+proposed[i]+' of '+room.requested+' · '+(diff===0?'same':Math.abs(diff)+(diff<0?' fewer':' more')),diff<0?'loss':diff>0?'gain':''));
+   view.append(row);
+  });
+ }
+ menu.onchange=update;
+ update();
+}
 function render(data) {
   plan=CrateFair.allocate(data);
   const isSample=sheetKey(data)===sampleKey;
   samplePlan=isSample;
   if(get('floor-proof'))explainFloor(data,plan);
   const baseline=CrateFair.firstFit(data);
+  compareRooms(data,baseline,plan);
   const code=packingCode(plan);
   get('sheet').textContent=(isSample?'Sample donation':'Your donation')+' · Plan '+code;
   const percent=v=>Math.round(100*v)+'%';
