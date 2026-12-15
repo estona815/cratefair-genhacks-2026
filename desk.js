@@ -70,10 +70,60 @@ function packingCode(result) {
   }
   return hash.toString(16).padStart(16,'0').toUpperCase().match(/.{4}/g).join('-');
 }
+// Strictly improving the minimum a/b requires floor(a * demand / b) + 1.
+// A single subset with too few distinct copies rules out every rearrangement.
+function floorProof(data,result) {
+  const lowest=result.boxes.reduce((p,q)=>p.filled*q.requested<=q.filled*p.requested?p:q);
+  const a=lowest.filled,b=lowest.requested;
+  if(a===b)return {full:true};
+  const rooms=data.rooms.map(room=>({
+    name:room.name,
+    need:Math.floor(a*room.requested/b)+1,
+    lots:data.books.reduce((mask,book,i)=>CrateFair.eligible(book,room)?mask|(1<<i):mask,0)
+  }));
+  let best=null;
+  for(let mask=1;mask<1<<rooms.length;mask++){
+    const group=rooms.filter((_,i)=>mask&(1<<i));
+    if(best && group.length>=best.group.length)continue;
+    const union=group.reduce((m,r)=>m|r.lots,0);
+    const lots=data.books.filter((book,i)=>book.copies && (union&(1<<i)));
+    const need=group.reduce((n,r)=>n+r.need,0);
+    const supply=lots.reduce((n,l)=>n+l.copies,0);
+    if(need>supply)best={a,b,group,lots,need,supply};
+  }
+  return best;
+}
+
+function explainFloor(data,result) {
+  const proof=floorProof(data,result);
+  const section=get('floor-proof');
+  section.replaceChildren();
+  if(!proof){section.hidden=true;return;}
+  section.hidden=false;
+  if(proof.full){
+    section.append(node('h2','Every request is filled'),node('p','Each classroom already has its full requested quantity.'));
+    return;
+  }
+  const {a,b,group,lots,need,supply}=proof;
+  section.append(node('h2','Why the minimum stops at '+a+'/'+b),
+    node('p','To give every room more than '+a+'/'+b+' of its request, even the group below would need at least '+need+' '+(need===1?'copy':'copies')+'.'));
+  const list=node('ul',null);
+  for(const r of group){
+    const li=node('li',null);
+    li.append(packingName(r.name),node('strong',' · '+r.need+' of '+data.rooms.find(x=>x.name===r.name).requested));
+    list.append(li);
+  }
+  const stock=node('p',null);
+  showLots(stock,lots.map(l=>({lot:l.name,count:l.copies})),'No compatible copies.');
+  section.append(list,node('p','Matching stock, counted once across these rooms'),stock,
+    node('p','Available '+supply+' · Required '+need+' · Short by '+(need-supply)+'. Repacking alone cannot raise the minimum.'));
+}
+
 function render(data) {
   plan=CrateFair.allocate(data);
   const isSample=sheetKey(data)===sampleKey;
   samplePlan=isSample;
+  if(get('floor-proof'))explainFloor(data,plan);
   const baseline=CrateFair.firstFit(data);
   const code=packingCode(plan);
   get('sheet').textContent=(isSample?'Sample donation':'Your donation')+' · Plan '+code;

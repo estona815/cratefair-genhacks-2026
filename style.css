@@ -16,3 +16,8 @@
   #editor, #editor::backdrop { display: none !important; }
   .slip .sample-print-marker { display: block; color: #222; font-weight: 700; }
 }
+
+#floor-proof{overflow-wrap:anywhere;border:1px solid #aabda7;background:#f4f8ee}
+#floor-proof ul{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:12px 0;padding:0}
+#floor-proof li{max-width:100%;padding:6px 10px;border-radius:6px;background:white;border:1px solid #d7dfd1;font-size:.9rem}
+#floor-proof p:last-child{font-weight:650;margin-top:10px}

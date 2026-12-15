@@ -29,3 +29,10 @@ Run `node --test checks.test.js`. Tests include an independent exhaustive enumer
 ## Credits
 
 Created for GenHacks, Open track, during its submission window. OpenAI Codex generated the implementation, sample data, tests and project materials under participant direction. JavaScript, HTML, CSS and Node.js are used. Runtime does not call a model or use a third-party library. Samples are synthetic and include no actual classroom records.
+
+
+## Can repacking raise the minimum?
+
+The demo gives Alder 3 of 5. To exceed that fraction in every classroom, the minimum whole-copy counts are 4, 2, 2 and 3. That takes 11 copies. Only 10 match any request. The two level-seven books cannot fill the gap.
+
+Look below the remaining stock. For each nonempty group of rooms the browser adds their minimum whole-copy requirements and counts each compatible lot once. It shows a smallest group whose combined requirement exceeds its stock. The current slips demonstrate the achievable fraction. The shortage proves why a higher one is impossible for these inputs. This checks the minimum only. It does not verify the later tie-breaks or identify which books to donate. The recorded demo predates this explanation.
