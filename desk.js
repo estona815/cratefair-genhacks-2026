@@ -61,12 +61,22 @@ function shortage(box) {
   if(shared)parts.push(shared+' shared with other classrooms');
   return missing+' missing · '+parts.join(', ')+'.';
 }
+// Stable across row permutations. A mix-up check, not a security identifier.
+function packingCode(result) {
+  const payload=JSON.stringify([result.boxes,result.remaining]);
+  let hash=0xcbf29ce484222325n;
+  for(const byte of new TextEncoder().encode(payload)) {
+    hash=BigInt.asUintN(64,(hash ^ BigInt(byte))*0x100000001b3n);
+  }
+  return hash.toString(16).padStart(16,'0').toUpperCase().match(/.{4}/g).join('-');
+}
 function render(data) {
   plan=CrateFair.allocate(data);
   const isSample=sheetKey(data)===sampleKey;
   samplePlan=isSample;
   const baseline=CrateFair.firstFit(data);
-  get('sheet').textContent=isSample?'Sample donation':'Your donation';
+  const code=packingCode(plan);
+  get('sheet').textContent=(isSample?'Sample donation':'Your donation')+' · Plan '+code;
   const percent=v=>Math.round(100*v)+'%';
   get('packed').textContent=plan.packed+' / '+plan.demand;
   get('floor').textContent=percent(plan.minimum);
@@ -81,7 +91,7 @@ function render(data) {
     const box=node('div',null,'slip'),title=node('div',null,'slip-head');
     const roomTitle=node('strong',null);
     roomTitle.append(packingName(b.room));
-    if(isSample) box.append(node('p','Sample only','sample-print-marker'));
+    box.append(node('p',(isSample?'Sample only · ':'')+'Plan '+code,'sample-print-marker'));
     title.append(roomTitle,node('span',b.filled+(b.filled===1?' copy':' copies')));box.append(title);
     const contents=node('p',null);
     showLots(contents,b.lines,'No books assigned.');box.append(contents);
@@ -149,7 +159,7 @@ get('download').onclick=()=>{
   }
   const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(tsvCell).join('\t')).join('\n')+'\n'],{type:'text/tab-separated-values;charset=utf-8'}));
   const a=node('a',null);a.href=url;
-  a.download=samplePlan?'cratefair-sample-packing.tsv':'cratefair-packing.tsv';
+  a.download=(samplePlan?'cratefair-sample-packing-':'cratefair-packing-')+packingCode(plan)+'.tsv';
   a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 render(sampleData);
