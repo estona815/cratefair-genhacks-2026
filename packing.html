@@ -47,6 +47,12 @@
 #limits .variable{background:#fff0ce;border-left:4px solid #926100;padding-left:9px}
 #ties summary:focus-visible{outline:3px solid #0d5746;outline-offset:3px}
 @media print{#ties{display:none!important}}
+#repeat{margin:14px 0;background:#eef5ed;padding:14px;border:1px solid #aeccbb;border-radius:10px;overflow-wrap:anywhere}
+#repeat h3{margin:0;font-size:18px}
+#repeat select{display:block;width:100%;min-width:0;padding:8px;font:inherit;margin:6px 0 14px;color:#173e30;background:white;border:1px solid #457766}
+#projection article{border-top:1px solid #aeccbb;padding:8px 0;font-size:14px}
+#projection small{display:block}
+#projection strong{display:block;margin:6px 0}
 </style></head>
 <body><header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true">▥</span>CrateFair</div><span class="descriptor">Book donation packing desk</span><button type="button" id="print">Print slips</button></div></header>
 <main><div class="title-row"><div><p id="sheet">Sample donation</p><h1>Pack the book crates.</h1><div class="lede">Match donated books to classroom requests by language and reading level.</div></div><button id="edit" type="button" class="primary">Edit sheets <span aria-hidden="true">↗</span></button></div>
@@ -62,6 +68,14 @@
 <details id="ties"><summary>Could an equally fair plan give a room more?</summary>
 <p>Keep the same number packed and the same list of filled shares sorted from lowest to highest. How few or how many copies could each room get?</p>
 <div id="limits" role="status"></div>
+<section id="repeat" hidden>
+<h3>What if the same donation arrives twice?</h3>
+<p>Imagine two identical rounds with fresh requests and stock. Pack the displayed plan first. In round two, give one room its maximum among tied plans.</p>
+<label for="priorityRoom">Give the extra copies to</label>
+<select id="priorityRoom"></select>
+<div id="projection" role="status"></div>
+<small>One possible second round. This preview does not change the slips or export. It does not optimize across rounds.</small>
+</section>
 <p>Read one room at a time. The maximums may require different plans. This does not check which titles are interchangeable. Slips and export stay unchanged.</p>
 </details></div></section>
 <section class="panel slips"><div class="subhead"><h2>Packing slips</h2><button id="download" type="button">Export TSV</button></div><div id="boxes"></div></section></div>
@@ -455,8 +469,41 @@ function compareRooms(data,baseline,plan){
  menu.onchange=update;
  update();
 }
+function repeatPreview(data,current,rows){
+ const box=get('repeat'), select=get('priorityRoom'), view=get('projection');
+ const choices=rows.flatMap((r,j)=>r.hi>r.chosen?[new Option((j+1)+' · '+r.name,j)]:[]);
+ box.hidden=!choices.length;
+ select.replaceChildren(...choices);view.replaceChildren();
+ select.onchange=null;
+ if(!choices.length)return;
+ select.onchange=()=>{
+  const alt=CrateFair.allocate(data,Number(select.value),1);
+  const totals=current.boxes.map((b,i)=>[b.filled*2,b.filled+alt.boxes[i].filled,b.requested*2]);
+  const floor=k=>{
+   const row=totals.reduce((a,b)=>a[k]*b[2]<=b[k]*a[2]?a:b);
+   return row[k]+'/'+row[2];
+  };
+  view.replaceChildren(node('strong','Lowest two-round share · Repeat '+floor(0)+' · Switch '+floor(1)));
+  totals.forEach(([same,other,need],i)=>{
+   const line=node('article'), title=node('b');
+   title.append(packingName(current.boxes[i].room));
+   line.append(title,node('div','Repeat '+same+'/'+need+' · Switch '+other+'/'+need));
+   for(const lot of data.books){
+    const amount=b=>b.lines.find(l=>l.lot===lot.name)?.count??0;
+    const delta=amount(alt.boxes[i])-amount(current.boxes[i]);
+    if(delta){
+     const change=node('small','Round 2 '+(delta>0?'+':'')+delta+' × ');
+     change.append(packingName(lot.name));line.append(change);
+    }
+   }
+   view.append(line);
+  });
+ };
+ select.onchange();
+}
 function tieAudit(data, current) {
  const panel=get('ties'), view=get('limits');
+ get('repeat').hidden=true;get('projection').replaceChildren();get('priorityRoom').onchange=null;
  view.replaceChildren();
  const update=()=>{
   if(!panel.open || view.childElementCount)return;
@@ -464,6 +511,7 @@ function tieAudit(data, current) {
    const count=direction=>CrateFair.allocate(data,j,direction).boxes[j].filled;
    return {name:room.name,lo:count(-1),hi:count(1),chosen:current.boxes[j].filled};
   });
+  repeatPreview(data,current,rows);
   const n=rows.filter(r=>r.lo!==r.hi).length;
   view.append(node('strong',n?n+' rooms can change counts':'All room counts are fixed'));
   rows.forEach(({name,lo,hi,chosen})=>{
