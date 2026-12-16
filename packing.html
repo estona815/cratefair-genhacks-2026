@@ -735,6 +735,13 @@ function boxPlan(data,current,num,den,offer,count){
  const {rooms,books}=data, lots=[...books,offer], start=books.length, offset=lots.length
  const size=offset+rooms.length
  const want=rooms.map((r,i)=>Math.max(0,Math.ceil(r.requested*num/den)-current.boxes[i].filled))
+ const filled=current.boxes.map(b=>b.filled)
+ // Tie-break only after movement cost. Prefer the lower exact fraction,
+ // then the larger gain (smaller denominator) if current fractions tie.
+ function prefer(a,b){
+  const d=filled[a]*rooms[b].requested-filled[b]*rooms[a].requested
+  return d<0 || (d===0 && rooms[a].requested<rooms[b].requested)
+ }
  const home=lots.map(b=>current.boxes.map(box=>box.lines.find(x=>x.lot===b.name)?.count||0))
  home[start].fill(0)
  const flow=home.map(row=>row.slice())
@@ -756,11 +763,12 @@ function boxPlan(data,current,num,den,offer,count){
    if(!changed)break
   }
   let end=-1,best=Infinity
-  for(let j=0;j<rooms.length;j++)if(want[j] && distance[offset+j]<best){
+  for(let j=0;j<rooms.length;j++)if(want[j] && (distance[offset+j]<best ||
+    (end>=0 && distance[offset+j]===best && prefer(j,end)))){
    end=j;best=distance[offset+j]
   }
   if(end<0)throw Error('Offer exceeds feasible capacity')
-  want[end]--
+  want[end]--;filled[end]++
   let v=offset+end
   while(v!==start){
    const u=prev[v]
@@ -809,7 +817,19 @@ function showBoxPlan(data,current,num,den,offer,gain){
    line.append(packingName(t.lot),' from ',name(t.from),' to ',name(t.to))
    list.append(line)
   }
+  const after=current.boxes.map((b,i)=>b.filled+plan.donations[i])
+  for(const t of plan.transfers){after[t.from]-=t.copies;after[t.to]+=t.copies}
+  const gains=node('ul',null)
+  after.forEach((v,i)=>{
+   const b=current.boxes[i]
+   if(v===b.filled)return
+   const row=node('li',null)
+   row.append(name(i),' · '+b.filled+' → '+v+' of '+b.requested)
+   gains.append(row)
+  })
   detail.replaceChildren(node('p','Accept '+n+' · Minimum packed copies to move: '+plan.moved+'.'),list,
+   node('strong','Who gains a book?'),gains,
+   node('p','For equally costly next moves, give the extra place to the less filled room. If shares tie, prefer the bigger percentage gain.'),
    node('p','Start from the original crates each time. Set aside the books marked Move before refilling. New copies do not count as moves.'))
  }
  select.onchange=draw
