@@ -67,10 +67,10 @@
 <body><header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true">▥</span>CrateFair</div><span class="descriptor">Book donation packing desk</span><button type="button" id="print">Print slips</button></div></header>
 <main><div class="title-row"><div><p id="sheet">Sample donation</p><h1>Pack the book crates.</h1><div class="lede">Match donated books to classroom requests by language and reading level.</div></div><button id="edit" type="button" class="primary">Edit sheets <span aria-hidden="true">↗</span></button></div>
 <section class="summary" aria-label="Plan summary"><div><span>Copies packed</span><strong id="packed"></strong></div><div><span>Lowest request filled</span><strong id="floor"></strong></div><div><span>Unassigned copies</span><strong id="unused"></strong></div></section>
-<div class="grid"><section class="panel"><h2>Classroom coverage</h2><p>Filled copies out of the quantity requested.</p><div id="coverage"></div><div class="compare"><strong>Order matters</strong><p id="comparison"></p>
+<div class="grid"><section class="panel"><h2>Classroom coverage</h2><p>Filled copies out of the quantity requested.</p><div id="coverage"></div><div class="compare"><strong>Who benefits?</strong><div id="comparison" style="overflow-wrap:anywhere"></div>
 <details id="policies"><summary>Who gets more or fewer books?</summary>
 <label for="policy">Compare this plan with</label>
-<select id="policy"><option value="cycle">Taking turns</option><option value="first">Alphabetical first-fit</option><option value="priority">Lowest share first</option></select>
+<select id="policy" autocomplete="off"><option value="cycle">Taking turns</option><option value="first" selected>Alphabetical first-fit</option><option value="priority">Lowest share first</option></select>
 <p id="rule"></p>
 <div id="review" role="status"></div>
 <p>Comparison only. The slips and export always use the CrateFair plan.</p>
@@ -472,16 +472,40 @@ function compareRooms(data,baseline,plan){
  const proposed=plan.boxes.map(b=>b.filled);
  function floor(counts){
   const i=counts.reduce((a,n,j)=>n*data.rooms[a].requested<counts[a]*data.rooms[j].requested?j:a,0);
-  return counts[i]+'/'+data.rooms[i].requested;
+  return [counts[i],data.rooms[i].requested];
+ }
+ function summary(ref){
+  const target=get('comparison');
+  const [x,y]=floor(ref),[u,v]=floor(proposed);
+  const points=Math.floor((200*Math.abs(u*y-x*v)+v*y)/(2*v*y));
+  const share=(a,b)=>a+'/'+b+' ('+Math.round(100*a/b)+'%)';
+  const delta=u*y===x*v?'Same lowest share.':(u*y>x*v?'Up ':'Down ')+(points?points:'less than 1')+' percentage point'+(points<=1?'':'s')+' (rounded).';
+  const total=ref.reduce((a,b)=>a+b,0);
+  target.replaceChildren(node('p',menu.selectedOptions[0].textContent+' → CrateFair'),
+   node('p','Lowest share: '+share(x,y)+' → '+share(u,v)+'. '+delta),
+   node('p','Copies packed: '+total+' → '+plan.packed+'.'));
+  const changes=proposed.map((n,i)=>n-ref[i]);
+  for(const direction of [-1,1]){
+   const line=node('p',direction<0?'Fewer copies: ':'More copies: ');
+   let count=0;
+   changes.forEach((n,i)=>{
+    if(n*direction<=0)return;
+    if(count++)line.append(', ');
+    line.append(packingName(data.rooms[i].name),' ('+Math.abs(n)+')');
+   });
+   if(count)target.append(line);
+  }
+  if(!changes.some(Boolean))target.append(node('p','Same counts in every room.'));
  }
  function update(){
   const ref=menu.value==='first'?baseline.boxes.map(b=>b.filled):pack(data,menu.value==='priority');
+  summary(ref);
   get('rule').textContent=rules[menu.value];
   const view=get('review');
   const equal=ref.every((x,i)=>x===proposed[i]);
   view.replaceChildren(node('strong',equal?'Same counts in every room':'Different classroom counts'));
   view.append(node('p',menu.selectedOptions[0].textContent+' → CrateFair'));
-  view.append(node('p','Packed: '+ref.reduce((x,y)=>x+y,0)+' → '+plan.packed+' · Lowest share: '+floor(ref)+' → '+floor(proposed)));
+  view.append(node('p','Packed: '+ref.reduce((x,y)=>x+y,0)+' → '+plan.packed+' · Lowest share: '+floor(ref).join('/')+' → '+floor(proposed).join('/')));
   data.rooms.forEach((room,i)=>{
    const row=node('div',null,'trade'),diff=proposed[i]-ref[i];
    const title=node('b',null);
@@ -674,13 +698,6 @@ function render(data) {
     if(b.filled<b.requested)box.append(node('small',shortage(b)));
     get('boxes').append(box);
   }
-  const roundedTie=baseline.minimum!==plan.minimum && percent(baseline.minimum)===percent(plan.minimum);
-  function comparisonShare(result) {
-    if(!roundedTie) return percent(result.minimum);
-    const room=result.boxes.find(box=>box.filled/box.requested===result.minimum);
-    return room.filled+'/'+room.requested+' ('+(100*result.minimum).toFixed(2)+'%)';
-  }
-  get('comparison').textContent='Filling rooms alphabetically, with lots in alphabetical order, leaves the lowest room at '+comparisonShare(baseline)+'. This plan reaches '+comparisonShare(plan)+'.';
   showLots(get('left'),plan.remaining,'Every donated copy is assigned.');
   get('notice').textContent='Plan updated. '+plan.packed+' copies allocated.';
 }
