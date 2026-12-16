@@ -1,12 +1,20 @@
 # CrateFair
 
-CrateFair builds printable packing slips for school book-donation coordinators. Enter anonymous classroom requests and donated lots, with quantities, language codes and reading bands. [Open the packing desk](https://estona815.github.io/cratefair-genhacks-2026/packing.html) or [download the tested ZIP](https://github.com/estona815/cratefair-genhacks-2026/archive/27a46d5948cee0e1e3084fab139cbccb6040cb66.zip), extract it and open **packing.html**. This file works on its own in a current browser, without installation or a network connection.
+CrateFair builds printable packing slips for school book-donation coordinators. Enter anonymous classroom requests and donated lots, with quantities, language codes and reading bands. [Open the packing desk](https://estona815.github.io/cratefair-genhacks-2026/packing.html) or [download the tested ZIP](https://github.com/estona815/cratefair-genhacks-2026/archive/de1bb72600d5a6ee23bb020e0c9ab86ad8b58db0.zip), extract it and open **packing.html**. This file works on its own in a current browser, without installation or a network connection.
 
 **Check before packing.** Choose **Edit sheets**, replace the donated lots with `DRAFT`, then choose **Build plan**. With the error visible, open the browser’s print preview. It should show only “Packing slips paused”. Close the preview and cancel the edit. Preview again to see the original slips. The older `index.html` can print a previous plan during an edit, so use **packing.html** for packing runs.
 
 ## Try the example
 
 Ten of twelve donated copies match the sample requests. Filling each room alphabetically packs ten and leaves Birch with one of its three books. CrateFair also packs ten, assigning Alder 3/5, Birch 2/3, Cedar 2/3 and Willow 3/4. Two level-seven copies remain unassigned. Use **Edit sheets** to change a quantity, language list or level range. Press **Build plan**, then **Export TSV** or **Print slips**. An invalid sheet leaves the last complete plan intact.
+
+## Test a donation before opening the crates
+
+In the default sample, expand **What should we ask donors for?** The target of two thirds needs one additional copy. Under **Could one different book help?**, select **es** and level **4**. Willow can take the Spanish book and pass Atlas of Tides to Alder. Every room then reaches two thirds. Select **67%** and the very same offer leaves two copies outstanding. Two out of three rounds to 67% but falls short of an exact 67% target.
+
+The offer is a preview. Exporting here still gives the original plan. Confirm suitability, add the actual title to the stock sheet and rebuild before printing. The new solution can use a different assignment. The recorded demo predates the preview.
+
+Run `node compare.cjs` to compare the minimum share on 81 synthetic variations of this sample. Taking turns ties CrateFair 66 times. CrateFair improves the minimum in the other 15, each time allocating fewer copies to at least one room than taking turns does.
 
 ## Keep one plan per packing run
 
