@@ -117,6 +117,12 @@
 <p>Select a level to see the route. Moves count packed copies that change rooms. Direct means no move. No gain means one copy cannot reduce the shortfall. Each option starts from the same plan.</p>
 </div>
 <div aria-live="polite"><p id="exchange"></p><ol id="moves"></ol><div id="remaining"></div></div>
+<details id="batch" style="border-top:1px solid #91b5a7;padding:14px 0;margin-top:16px">
+<summary>How many of this kind could help?</summary>
+<p>Start again from the printed plan. Count only new books of the selected language and level that close a gap to the selected target. Every room keeps at least its original count.</p>
+<div id="batchResult" role="status" aria-atomic="true"></div>
+<small>This separate calculation may move several packed copies. It excludes loose stock. The exchange steps and donor note above still describe one offer. Confirm titles locally.</small>
+</details>
 <small>Preview only. Confirm the titles with the rooms and rebuild with the new stock before packing. A fresh plan may choose a different allocation.</small>
 </div>
 </details>
@@ -703,6 +709,43 @@ function offerRoute(data,current,num,den,offer){
 }
 // Form restoration can occur after the first render. Never store pasted sheets.
 let refreshAppeal=()=>{};
+function batchLimit(data,current,num,den,offer){
+ // Each room's existing fill is a feasible lower bound. Its upper bound
+ // is the greater of that fill and the target. Starting from the packed
+ // plan, augmenting paths can increase flow without reducing any fill.
+ const rooms=data.rooms.map((r,i)=>({...r,requested:Math.max(current.boxes[i].filled,Math.ceil(r.requested*num/den))}))
+ const books=data.books.map(b=>({...b,copies:0}))
+ const byName=new Map(books.map(b=>[b.name,b]))
+ let gap=0,direct=0
+ current.boxes.forEach((box,i)=>{
+  for(const line of box.lines)byName.get(line.lot).copies+=line.count
+  const missing=rooms[i].requested-box.filled
+  gap+=missing
+  if(CrateFair.eligible(offer,rooms[i]))direct+=missing
+ })
+ const proof=packingCeiling({rooms,books:[...books,{...offer,copies:gap}]})
+ return {gap,direct,gain:proof.limit-current.packed,proof}
+}
+function showBatch(data,current,num,den,offer){
+ const {gap,direct,gain,proof}=batchLimit(data,current,num,den,offer)
+ const view=get('batchResult')
+ view.replaceChildren(node('strong',offer.lang+' · Level '+offer.level+' · '+gap+' missing before any offer'))
+ if(!gap){view.append(node('p','The target is already met.'));return}
+ view.append(node('p','Without moving packed books: '+direct+' of '+gap+'. Allowing exchanges: '+gain+' of '+gap+'.'))
+ if(gain===gap){
+  view.append(node('p','This kind alone can close every gap. Extra copies beyond '+gain+' do not improve this target.'))
+  return
+ }
+ const limit=node('p','Why stop at '+gain+'? ')
+ proof.inside.forEach((r,i)=>{
+  if(i)limit.append(', ')
+  limit.append(packingName(r.name))
+ })
+ const count=proof.inside.reduce((s,r)=>s+r.requested,0)
+ limit.append(' — no room in this group accepts this offer. Together they need '+count+' to keep current counts and meet the target. Only '+proof.supply+' packed copies can serve them, even if moved. Still needed from other kinds: '+(gap-gain)+'.')
+ view.append(limit)
+}
+
 function showAppeal(data,current){
  const menu=get('goalShare')
  const lang=get('offerLang'),level=get('offerLevel')
@@ -792,6 +835,7 @@ function showAppeal(data,current){
   const offer={lang:lang.value,level:Number(level.value)}
   const route=offerRoute(data,current,num,den,offer)
   const need=current.boxes.reduce((s,b)=>s+Math.max(0,Math.ceil(b.requested*num/den)-b.filled),0)
+  showBatch(data,current,num,den,offer)
   levelOptions(num,den,offer,need)
   const list=get('moves')
   list.replaceChildren()
