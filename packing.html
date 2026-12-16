@@ -65,7 +65,7 @@
 #appeal .donor-note{display:block;min-width:0;grid-column:1/-1;padding:12px 0}
 #appeal .donor-note textarea{display:block;width:100%;min-width:0;box-sizing:border-box;margin:10px 0;font:inherit;line-height:1.4}
 #appeal summary{font-size:1.12rem;cursor:pointer;font-weight:700}
-</style></head>
+#total-proof{overflow-wrap:anywhere}#total-proof summary{cursor:pointer;font-weight:700;color:#17483b}#total-proof p{margin:10px 0}#total-proof li{margin:5px 0}</style></head>
 <body><header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true">▥</span>CrateFair</div><span class="descriptor">Book donation packing desk</span><button type="button" id="print">Print slips</button></div></header>
 <main><div class="title-row"><div><p id="sheet">Sample donation</p><h1>Pack the book crates.</h1><div class="lede">Match donated books to classroom requests by language and reading level.</div></div><button id="edit" type="button" class="primary">Edit sheets <span aria-hidden="true">↗</span></button></div>
 <section class="summary" aria-label="Plan summary"><div><span>Copies packed</span><strong id="packed"></strong></div><div><span>Lowest request filled</span><strong id="floor"></strong></div><div><span>Unassigned copies</span><strong id="unused"></strong></div></section>
@@ -92,6 +92,7 @@
 </details></div></section>
 <section class="panel slips"><div class="subhead"><h2>Packing slips</h2><button id="download" type="button">Export TSV</button></div><div id="boxes"></div></section></div>
 <section class="lower"><h2>Books left on the shelf</h2><p id="left"></p></section>
+<details class="lower" id="total-proof"></details>
 <section id="floor-proof" class="lower" hidden></section>
 <details class="lower" id="appeal"><summary>What should we ask donors for?</summary>
 <p>Keep every packed copy in place. Choose an exact minimum share for each room. Two out of three rounds to 67% on the dashboard but falls short of a 67% promise.</p>
@@ -386,6 +387,56 @@ function packingCode(result) {
 }
 // Strictly improving the minimum a/b requires floor(a * demand / b) + 1.
 // A single subset with too few distinct copies rules out every rearrangement.
+// Any subset of rooms can receive at most the union of its compatible lots.
+// The other rooms can receive at most the sum of their requests.
+function packingCeiling(data) {
+  const masks=data.rooms.map(r=>data.books.reduce((mask,b,i)=>
+    r.langs.includes(b.lang) && b.level>=r.low && b.level<=r.high ? mask|(1<<i) : mask,0));
+  const demand=data.rooms.reduce((n,r)=>n+r.requested,0);
+  let best={limit:demand,inside:[],outside:demand,stock:[],supply:0};
+  for(let chosen=1;chosen<1<<data.rooms.length;chosen++){
+    let union=0,outside=demand;
+    for(let i=0;i<masks.length;i++)if(chosen&(1<<i)){
+      union|=masks[i];outside-=data.rooms[i].requested;
+    }
+    let supply=0;
+    for(let i=0;i<data.books.length;i++)if(union&(1<<i))supply+=data.books[i].copies;
+    if(outside+supply>=best.limit)continue;
+    const inside=data.rooms.filter((_,i)=>chosen&(1<<i));
+    const stock=data.books.filter((b,i)=>b.copies && (union&(1<<i)));
+    best={limit:outside+supply,inside,outside,stock,supply};
+  }
+  return best;
+}
+function explainTotal(data,result){
+  const bound=packingCeiling(data);
+  const host=get('total-proof');
+  host.replaceChildren();
+  const exact=bound.limit===result.packed;
+  host.append(node('summary',exact?'Why '+bound.limit+' is the most we can pack':'Check the total before packing'));
+  if(!exact){
+    host.append(node('p','The packed count and the independent limit differ. Review the sheets before using these slips.'));
+    return;
+  }
+  if(!bound.inside.length){
+    host.append(node('p','Every request is full. Another copy would exceed a classroom’s request.'));
+    return;
+  }
+  host.append(node('p','Count each matching copy just once across these rooms.'));
+  const list=node('ul',null);
+  for(const room of bound.inside){
+    const row=node('li',null);
+    row.append(packingName(room.name),document.createTextNode(' · requested '+room.requested));
+    list.append(row);
+  }
+  const stock=node('p',null);
+  showLots(stock,bound.stock.map(b=>({lot:b.name,count:b.copies})),'No matching copies.');
+  host.append(list,node('strong','Matching copies · '+bound.supply),stock);
+  if(bound.outside)host.append(node('p','All other rooms together request only '+bound.outside+'.'));
+  host.append(node('p',bound.supply+' matching + '+bound.outside+' requested elsewhere = '+bound.limit+' at most. The slips reach that limit.'));
+  host.append(node('small','This checks the total under the current language, level and quantity limits. A different plan could still change who receives each book.'));
+}
+
 function floorProof(data,result) {
   const lowest=result.boxes.reduce((p,q)=>p.filled*q.requested<=q.filled*p.requested?p:q);
   const a=lowest.filled,b=lowest.requested;
@@ -725,6 +776,7 @@ function showAppeal(data,current){
 }
 function render(data) {
   plan=CrateFair.allocate(data);
+  explainTotal(data,plan);
   const isSample=sheetKey(data)===sampleKey;
   samplePlan=isSample;
   if(get('floor-proof'))explainFloor(data,plan);
