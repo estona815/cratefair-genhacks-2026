@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CrateFair · One order, two donations</title>
+<style>
+*{box-sizing:border-box}body{font:17px/1.5 system-ui,sans-serif;color:#173a31;background:#f7f5eb;margin:0}main{max-width:960px;margin:auto;padding:24px 5%}a{color:#19594c}h1,h2{font-family:Georgia,serif;line-height:1.08;margin:18px 0}h1{font-size:clamp(32px,5vw,52px)}header,.cases,.controls{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between}header{font-size:14px;font-weight:700}article,.controls{border:1px solid #c5cdbf;background:white;border-radius:15px;padding:18px}article{flex:1 1 292px;min-width:0}button,select{font:inherit;background:white;border:1px solid #69867b;border-radius:8px;padding:9px;max-width:100%;color:inherit;cursor:pointer}button{background:#18483c;color:white;margin:3px 0}label{display:grid;gap:6px;min-width:0;flex:1 1 300px}summary{cursor:pointer}table{width:100%;border-collapse:collapse;font-size:.92em}th,td{text-align:right;padding:7px 0;border-bottom:1px solid #ddd}th:first-child{text-align:left}tr.loss{color:#913909;background:#fff0dc}.verdict{font-weight:700}h2{margin-top:0}small{display:block;margin-top:14px}#out{border-left:4px solid #ac5426;padding:8px 12px}footer{margin-top:24px;border-top:1px solid #bec9bd;font-size:.9em}
+label{grid-template-columns:minmax(0,1fr)}select{width:100%;min-width:0}@media(max-width:430px){select{font-size:14px;padding:7px}article{padding:12px}}
+</style>
+<main><header><a href="packing.html">← CrateFair packing desk</a><span>SYNTHETIC EXAMPLE</span></header>
+<h1>Can one packing order work twice?</h1>
+<p>Four classrooms take one eligible book each per round. The first matching title wins. Keep the same order for both donations. Only the number of <em>Little Comet</em> copies changes.</p>
+<div class="controls"><label>Classroom order<select id="rooms"></select></label><label>Title order<select id="lots"></select></label>
+<button id="alpha">Use alphabetical order</button><button id="comet">Try Little Comet first</button></div>
+<div aria-live="polite"><p id="out"></p><div class="cases" id="cases"></div></div>
+<p id="total"></p>
+<details><summary>Check the comparison</summary>
+<p>Each room takes its first eligible title until its request is filled or no eligible copies remain. The numbers in each table are books received. The lowest share is the smallest ratio of received to requested. A tie on this measure need not give every room the same books.</p>
+<p>Atlas of Tides has three copies, Cuentos del Sol and Paper Planet two each. Night Index cannot go to any classroom, so its position never matters. The four usable titles and four classrooms each have 24 orders. The same room and title order is used in every round.</p>
+<p>Run <code>node order.cjs</code> in the repository to vary all four usable quantities by one down, unchanged or one up. Each of the 81 inventories has at least one matching order. Ten fixed orders tie for best at 66 matches, including the alphabetical order. This measures only these requests and stocks.</p></details>
+<footer><p>Original data and solver from CrateFair. No changes are made to packing slips. OpenAI Codex generated this comparison and the fictional examples.</p></footer></main>
+<script src="allocation.js"></script><script src="demo.js"></script>
+<script>
+'use strict'
+const byId=id=>document.getElementById(id)
+const sample=CrateFair.parse(sampleInventory,sampleRequests)
+const rs=sample.rooms,bs=sample.books.filter(b=>rs.some(r=>CrateFair.eligible(b,r)))
+function perm(xs){return xs.length?xs.flatMap(x=>perm(xs.filter(y=>x!==y)).map(rest=>[x,...rest])):[[]]}
+const orders=perm([0,1,2,3])
+for(const [key,names] of [['rooms',rs],['lots',bs]]){
+ orders.forEach((o,i)=>byId(key).add(new Option(o.map(j=>names[j].name.split(' ')[0]).join(' → '),i)))
+}
+function minimum(counts){
+ const k=counts.reduce((a,x,i)=>x*rs[a].requested<counts[a]*rs[i].requested?i:a,0)
+ return {label:counts[k]+'/'+rs[k].requested,n:counts[k]*60/rs[k].requested}
+}
+function scenario(n){
+ const books=bs.map(b=>({...b,copies:b.name==='Little Comet'?n:b.copies}))
+ const best=CrateFair.allocate({books,rooms:rs}).boxes.map(r=>r.filled)
+ const trials=orders.flatMap(room=>orders.map(lots=>{
+  const left=books.map(b=>b.copies),got=rs.map(()=>0)
+  for(let round=0;round<Math.max(...rs.map(r=>r.requested));round++){
+   for(const i of room){
+    if(got[i]===rs[i].requested)continue
+    const j=lots.find(k=>left[k]&&CrateFair.eligible(books[k],rs[i]))
+    if(j!==undefined){got[i]++;left[j]--}
+   }
+  }
+  return {got,match:minimum(got).n===minimum(best).n}
+ }))
+ return {n,best,trials}
+}
+const examples=[scenario(2),scenario(4)]
+function show(){
+ const idx=Number(byId('rooms').value)*24+Number(byId('lots').value)
+ const count=examples.filter(x=>x.trials[idx].match).length
+ byId('out').textContent='This order matches the lowest share in '+count+' of 2 donations.'
+ byId('cases').innerHTML=examples.map(({n,best,trials})=>{
+  const {got,match}=trials[idx]
+  return '<article><h2>'+n+' copies of Little Comet</h2><p class="verdict">'+(match?'Same lowest share':'Lower share with turns')+'</p><table><thead><tr><th>Room</th><th>Need</th><th>Turns</th><th>CrateFair</th></tr></thead><tbody>'+rs.map((r,i)=>'<tr class="'+(got[i]<best[i]?'loss':'')+'"><th scope="row">'+r.name+'</th><td>'+r.requested+'</td><td>'+got[i]+'</td><td>'+best[i]+'</td></tr>').join('')+'<tr><th colspan="2">Lowest share</th><td>'+minimum(got).label+'</td><td>'+minimum(best).label+'</td></tr></tbody></table><small>'+trials.filter(t=>t.match).length+' of 576 orders match this minimum.</small></article>'
+ }).join('')
+}
+const together=examples[0].trials.filter((t,i)=>t.match&&examples[1].trials[i].match).length
+byId('total').textContent='Across all 576 orders, '+together+' match both minimums. Try switching the first title and watch which classroom loses a copy.'
+byId('rooms').onchange=byId('lots').onchange=show
+function choose(n){byId('rooms').value='0';byId('lots').value=String(n);show()}
+byId('alpha').onclick=()=>choose(0)
+byId('comet').onclick=()=>choose(12)
+choose(0)
+</script></html>
