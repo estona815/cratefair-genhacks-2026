@@ -701,11 +701,30 @@ function offerRoute(data,current,num,den,offer){
  }
  return []
 }
+// Form restoration can occur after the first render. Never store pasted sheets.
+let refreshAppeal=()=>{};
 function showAppeal(data,current){
  const menu=get('goalShare')
  const lang=get('offerLang'),level=get('offerLevel')
  lang.replaceChildren(...[...new Set(data.rooms.flatMap(r=>r.langs))].sort().map(l=>new Option(l,l)))
  level.replaceChildren(...Array.from({length:8},(_,i)=>new Option(i+1,i+1)))
+ const sample=sheetKey(data)===sampleKey;
+ const controls=[menu,lang,level];
+ let selected=controls.map(el=>el.value);
+ function rememberOffer(){
+  selected=controls.map(el=>el.value);
+  if(!sample)return;
+  try{history.replaceState({...history.state,crateSampleOffer:selected},'')}catch(_){}
+ }
+ refreshAppeal=()=>{
+  const saved=sample && history.state?.crateSampleOffer;
+  const values=Array.isArray(saved)&&saved.length===3?saved:selected;
+  controls.forEach((el,i)=>{
+   const valid=Array.from(el.options).some(o=>o.value===values[i]);
+   el.value=valid?values[i]:selected[i];
+  });
+  update();
+ };
  // Construct the draft from aggregate fields only, never from the packing cards.
  function donorNote(target,groups,offer=null){
   if(!groups.length)return
@@ -746,7 +765,7 @@ function showAppeal(data,current){
   const button=node('button',null)
   button.type='button'
   button.append(node('b','Level '+(i+1)),node('span',''))
-  button.onclick=()=>{level.value=String(i+1);inspectOffer()}
+  button.onclick=()=>{level.value=String(i+1);rememberOffer();inspectOffer()}
   return button
  })
  grid.replaceChildren(...buttons)
@@ -801,7 +820,7 @@ function showAppeal(data,current){
    list.append(row)
   }
  }
- lang.onchange=level.onchange=inspectOffer
+ lang.onchange=level.onchange=()=>{rememberOffer();inspectOffer()}
  function update(){
   inspectOffer()
   const groups=donationTarget(data,current,...menu.value.split('/').map(Number))
@@ -811,7 +830,7 @@ function showAppeal(data,current){
   appendRequests(get('ask'),groups,current.boxes)
   donorNote(get('ask'),groups)
  }
- menu.onchange=update
+ menu.onchange=()=>{rememberOffer();update()}
  update()
 }
 function render(data) {
@@ -866,7 +885,14 @@ get('editForm').addEventListener('input',event=>{
 get('editForm').onsubmit=e=>{
   e.preventDefault();const inventory=get('inventory').value,requests=get('requests').value;
   clearSheetError();
-  try{const data=CrateFair.parse(inventory,requests);render(data);sheets={inventory,requests};get('editor').close();}
+  try{const data=CrateFair.parse(inventory,requests);render(data);
+    try {
+     const state={...history.state};
+     delete state.crateSampleOffer;
+     if(samplePlan)state.crateSampleOffer=['goalShare','offerLang','offerLevel'].map(id=>get(id).value);
+     history.replaceState(state,'');
+    }catch(_){}
+    sheets={inventory,requests};get('editor').close();}
   catch(error){
     const sheetLabels={inventory:'Donated lots',requests:'Classroom requests'};
     const label=sheetLabels[error.sheet];
@@ -905,6 +931,9 @@ get('download').onclick=()=>{
   a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 render(sampleData);
+for(const event of ['pageshow','popstate']){
+ window.addEventListener(event,()=>setTimeout(()=>refreshAppeal(),0));
+}
 
 </script>
 
