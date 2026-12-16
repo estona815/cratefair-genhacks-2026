@@ -56,11 +56,11 @@
 #appeal{overflow-wrap:anywhere;border-left:4px solid #14695f}
 #appeal select{font:inherit;max-width:100%;padding:9px;border:1px solid #41736b;background:white;color:#173b37;border-radius:8px}
 #ask{display:grid;gap:9px;margin-top:12px}
-#ask article{background:#edf5f1;color:#173b37;padding:12px;border-radius:9px}
-#ask p{margin:4px 0}
+#ask article,#remaining article{background:#edf5f1;color:#173b37;padding:12px;border-radius:9px}
+#ask p,#remaining p{margin:4px 0}
 #askTotal{font-size:1.18rem;color:#174e47;display:block;margin-top:12px}
 #offer{margin-top:18px;padding:14px;background:#eef6f3;border-radius:12px}
-#offer h3{margin:0}#offer label{display:inline-block;margin:4px 12px 4px 0}
+#remaining article{background:white;margin-top:8px}#remaining{overflow-wrap:anywhere}#offer h3{margin:0}#offer label{display:inline-block;margin:4px 12px 4px 0}
 #exchange{font-weight:700;color:#174e47}#moves{padding-left:24px}#moves li{margin:6px 0}
 #appeal summary{font-size:1.12rem;cursor:pointer;font-weight:700}
 </style></head>
@@ -94,14 +94,14 @@
 <details class="lower" id="appeal"><summary>What should we ask donors for?</summary>
 <p>Keep every packed copy in place. Choose an exact minimum share for each room. Two out of three rounds to 67% on the dashboard but falls short of a 67% promise.</p>
 <label for="goalShare">At least </label><select id="goalShare"><option value="2/3">Two thirds (2/3)</option><option value="67/100">67%</option><option value="3/4">75%</option><option value="4/5">80%</option><option value="9/10">90%</option><option value="1/1">100%</option></select>
-<div aria-live="polite"><strong id="askTotal"></strong><div id="ask"></div></div>
+<h3>Before the offer · sealed crates</h3><div aria-live="polite"><strong id="askTotal"></strong><div id="ask"></div></div>
 <p>One possible request using the fewest language and level combinations. Each room needs the listed number of extra copies. New titles are allowed. Check availability and suitability locally. This preview never changes the slips or export.</p>
 <div id="offer">
 <h3>Could one different book help?</h3>
 <p>Try one new copy against the same target. Here you can move packed copies, but no room may lose a book overall. Only requested languages are listed.</p>
 <label>Language <select id="offerLang"></select></label>
 <label>Level <select id="offerLevel"></select></label>
-<div aria-live="polite"><p id="exchange"></p><ol id="moves"></ol></div>
+<div aria-live="polite"><p id="exchange"></p><ol id="moves"></ol><div id="remaining"></div></div>
 <small>Preview only. Confirm the titles with the rooms and rebuild with the new stock before packing. A fresh plan may choose a different allocation.</small>
 </div>
 </details>
@@ -627,6 +627,18 @@ function showAppeal(data,current){
  const lang=get('offerLang'),level=get('offerLevel')
  lang.replaceChildren(...[...new Set(data.rooms.flatMap(r=>r.langs))].sort().map(l=>new Option(l,l)))
  level.replaceChildren(...Array.from({length:8},(_,i)=>new Option(i+1,i+1)))
+ function appendRequests(target,groups,boxes){
+  for(const g of groups){
+   const card=node('article',null)
+   card.append(node('strong',g.copies+' × '+g.lang+' · Level '+g.level))
+   for(const row of g.rooms){
+    const b=boxes[row.i],line=node('p',null)
+    line.append(packingName(b.room),node('span',' · '+b.filled+' → '+(b.filled+row.n)+' of '+b.requested+' (+'+row.n+')'))
+    card.append(line)
+   }
+   target.append(card)
+  }
+ }
  function inspectOffer(){
   const [num,den]=menu.value.split('/').map(Number)
   const offer={lang:lang.value,level:Number(level.value)}
@@ -637,6 +649,19 @@ function showAppeal(data,current){
   get('exchange').textContent=!need?'Every room already meets this target.':!route.length?'This copy cannot reduce the shortfall while preserving room counts.':
    (route.length===1?'Direct match.':(route.length-1)+' packed '+(route.length===2?'copy moves.':'copies move.'))+
    (need===1?' Every room now meets the target.':' Still needed: '+(need-1)+' more '+(need===2?'copy.':'copies.'))
+  const remaining=get('remaining')
+  remaining.replaceChildren()
+  if(route.length){
+   // Each intermediate room trades one for one. Only the last room gains.
+   const last=route[route.length-1].room
+   const boxes=current.boxes.map((b,i)=>({...b,filled:b.filled+Number(i===last)}))
+   const groups=donationTarget(data,{boxes},num,den)
+   remaining.append(node('strong',groups.length?'After this offer · request only these copies':'After this offer · no additional copies needed'))
+   if(groups.length){
+    remaining.append(node('p','Keep this exchange in place. Use this list instead of the sealed-crate request above.'))
+    appendRequests(remaining,groups,boxes)
+   }
+  }
   for(const [j,step] of route.entries()){
    const row=node('li',null)
    if(!j)row.append('Give the offered copy to ')
@@ -652,16 +677,7 @@ function showAppeal(data,current){
   const n=groups.reduce((s,g)=>s+g.copies,0)
   get('askTotal').textContent=n?n+(n===1?' extra copy':' extra copies')+' · '+groups.length+(groups.length===1?' profile':' profiles'):'Every room already meets this target.'
   get('ask').replaceChildren()
-  for(const g of groups){
-   const card=node('article',null)
-   card.append(node('strong',g.copies+' × '+g.lang+' · Level '+g.level))
-   for(const row of g.rooms){
-    const b=current.boxes[row.i],line=node('p',null)
-    line.append(packingName(b.room),node('span',' · '+b.filled+' → '+(b.filled+row.n)+' of '+b.requested+' (+'+row.n+')'))
-    card.append(line)
-   }
-   get('ask').append(card)
-  }
+  appendRequests(get('ask'),groups,current.boxes)
  }
  menu.onchange=update
  update()
