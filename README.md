@@ -4,6 +4,28 @@ CrateFair builds printable packing slips for school book-donation coordinators. 
 
 **Check before packing.** Choose **Edit sheets**, replace the donated lots with `DRAFT`, then choose **Build plan**. With the error visible, open the browser’s print preview. It should show only “Packing slips paused”. Close the preview and cancel the edit. Preview again to see the original slips. The older `index.html` can print a previous plan during an edit, so use **packing.html** for packing runs.
 
+## Reproduce the packing run without video
+
+Open the [packing desk](https://estona815.github.io/cratefair-genhacks-2026/packing.html) in a fresh tab. The four sample classrooms receive 3, 2, 2 and 3 books. The original plan code is `1E6B-BA12-0291-B025`.
+
+Choose **Edit sheets**. Replace the entire **Donated lots** sheet with the CSV below, keep the classroom requests unchanged and choose **Build plan**. The last row adds one fictional Spanish book that only Willow accepts.
+
+```csv
+lot,language,level,copies
+Atlas of Tides,en,3,3
+Cuentos del Sol,es,2,2
+Little Comet,en,1,3
+Night Index,en,7,2
+Paper Planet,en,2,2
+Luna,es,4,1
+```
+
+The desk should now show **11 / 15** packed. Alder reaches 4/5, Birch and Cedar each receive 2/3, and Willow keeps 3/4. The two copies of Night Index still have no match.
+
+Why did Alder gain a book? The offer preview describes one possible swap involving Atlas of Tides. When you rebuild from the full inventory, the solver instead assigns one Paper Planet to Alder and gives Luna to Willow. Both routes meet the same classroom counts. Use the rebuilt slips to pack.
+
+Choose **Export TSV** and open **Print slips**. The filename and all four slips should carry the same new plan code, `8ACF-B811-DFDA-0F0C`. This example is synthetic. Codes apply to the linked version and these exact inputs.
+
 ## Try the example
 
 Ten of twelve donated copies match the sample requests. Filling each room alphabetically packs ten and leaves Birch with one of its three books. CrateFair also packs ten, assigning Alder 3/5, Birch 2/3, Cedar 2/3 and Willow 3/4. Two level-seven copies remain unassigned. Use **Edit sheets** to change a quantity, language list or level range. Press **Build plan**, then **Export TSV** or **Print slips**. An invalid sheet leaves the last complete plan intact.
