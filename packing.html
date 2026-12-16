@@ -62,6 +62,8 @@
 #offer{margin-top:18px;padding:14px;background:#eef6f3;border-radius:12px}
 #remaining article{background:white;margin-top:8px}#remaining{overflow-wrap:anywhere}#offer h3{margin:0}#offer label{display:inline-block;margin:4px 12px 4px 0}
 #exchange{font-weight:700;color:#174e47}#moves{padding-left:24px}#moves li{margin:6px 0}
+#appeal .donor-note{display:block;min-width:0;grid-column:1/-1;padding:12px 0}
+#appeal .donor-note textarea{display:block;width:100%;min-width:0;box-sizing:border-box;margin:10px 0;font:inherit;line-height:1.4}
 #appeal summary{font-size:1.12rem;cursor:pointer;font-weight:700}
 </style></head>
 <body><header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true">▥</span>CrateFair</div><span class="descriptor">Book donation packing desk</span><button type="button" id="print">Print slips</button></div></header>
@@ -627,6 +629,29 @@ function showAppeal(data,current){
  const lang=get('offerLang'),level=get('offerLevel')
  lang.replaceChildren(...[...new Set(data.rooms.flatMap(r=>r.langs))].sort().map(l=>new Option(l,l)))
  level.replaceChildren(...Array.from({length:8},(_,i)=>new Option(i+1,i+1)))
+ // Construct the draft from aggregate fields only, never from the packing cards.
+ function donorNote(target,groups,offer=null){
+  if(!groups.length)return
+  const n=groups.reduce((sum,g)=>sum+g.copies,0)
+  const title=offer?'After exchange':'Sealed crates'
+  const lines=[(samplePlan?'SAMPLE ONLY · ':'')+'Book request · '+title+' · Target '+menu.selectedOptions[0].text]
+  if(offer)lines.push('Only if the '+offer.lang+' level '+offer.level+' copy and exchange are confirmed. This replaces the earlier request.')
+  lines.push('We are looking for '+n+(n===1?' book.':' books.'))
+  for(const g of groups)lines.push('- '+g.copies+' × '+g.lang+' · Level '+g.level)
+  lines.push('Please confirm the language, reading level and condition before donating.')
+  const panel=node('details',null),field=document.createElement('textarea')
+  panel.className='donor-note'
+  panel.append(node('summary','Donor note · '+title),node('p','Review the language codes and level scale before sharing. Room names and book titles are omitted.'))
+  field.readOnly=true
+  field.rows=lines.length+3
+  field.setAttribute('aria-label',title+' donor note')
+  field.value=lines.join('\n')
+  const select=node('button','Select note')
+  select.type='button'
+  select.onclick=()=>{field.focus();field.select()}
+  panel.append(field,select,node('small',' Use your device’s Copy command. Nothing is sent.'))
+  target.append(panel)
+ }
  function appendRequests(target,groups,boxes){
   for(const g of groups){
    const card=node('article',null)
@@ -660,6 +685,7 @@ function showAppeal(data,current){
    if(groups.length){
     remaining.append(node('p','Keep this exchange in place. Use this list instead of the sealed-crate request above.'))
     appendRequests(remaining,groups,boxes)
+    donorNote(remaining,groups,offer)
    }
   }
   for(const [j,step] of route.entries()){
@@ -678,6 +704,7 @@ function showAppeal(data,current){
   get('askTotal').textContent=n?n+(n===1?' extra copy':' extra copies')+' · '+groups.length+(groups.length===1?' profile':' profiles'):'Every room already meets this target.'
   get('ask').replaceChildren()
   appendRequests(get('ask'),groups,current.boxes)
+  donorNote(get('ask'),groups)
  }
  menu.onchange=update
  update()
