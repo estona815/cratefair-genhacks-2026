@@ -433,7 +433,7 @@ function explainFloor(data,result) {
     node('p','Available '+supply+' · Required '+need+' · Short by '+(need-supply)+'. Repacking alone cannot raise the minimum.'));
 }
 
-function pack({books,rooms}, priority) {
+function pack({books,rooms}, priority, lots) {
   const left = books.map(b=>b.copies)
   const filled = rooms.map(()=>0)
   const accepts = rooms.map(r=>books.map(b=>CrateFair.eligible(b,r)))
@@ -458,6 +458,7 @@ function pack({books,rooms}, priority) {
         const uses = j=>ids.filter(k=>filled[k]<rooms[k].requested && accepts[k][j]).length
         options.sort((x,y)=>uses(x)-uses(y) || x-y)
       }
+      lots[i][options[0]]++
       left[options[0]]--
       filled[i]++
     }
@@ -500,7 +501,9 @@ function compareRooms(data,baseline,plan){
   if(!changes.some(Boolean))target.append(node('p','Same counts in every room.'));
  }
  function update(){
-  const ref=menu.value==='first'?baseline.boxes.map(b=>b.filled):pack(data,menu.value==='priority');
+  const counts=box=>data.books.map(book=>box.lines.find(line=>line.lot===book.name)?.count??0);
+  const lots=menu.value==='first'?baseline.boxes.map(counts):data.rooms.map(()=>data.books.map(()=>0));
+  const ref=menu.value==='first'?baseline.boxes.map(b=>b.filled):pack(data,menu.value==='priority',lots);
   summary(ref);
   get('rule').textContent=rules[menu.value];
   const view=get('review');
@@ -513,6 +516,17 @@ function compareRooms(data,baseline,plan){
    const title=node('b',null);
    title.append(packingName(room.name));
    row.append(title,node('span',ref[i]+' → '+proposed[i]+' of '+room.requested+' · '+(diff===0?'same':Math.abs(diff)+(diff<0?' fewer':' more')),diff<0?'loss':diff>0?'gain':''));
+   const delta=counts(plan.boxes[i]).map((n,j)=>n-lots[i][j]);
+   if(!delta.some(Boolean))row.append(node('small','Same lots and quantities.'));
+   else {
+    if(!diff)row.append(node('small','Same count, different books.'));
+    delta.forEach((n,j)=>{
+     if(!n)return;
+     const change=node('span',null,'lot-change');
+     change.append((n<0?'Fewer':'More')+' · '+Math.abs(n)+' × ',packingName(data.books[j].name));
+     row.append(change);
+    });
+   }
    view.append(row);
   });
  }
