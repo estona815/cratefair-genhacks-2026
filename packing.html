@@ -695,18 +695,8 @@ function donationTarget(data,current,num,den){
 // Breadth-first search through the currently packed lots. Enter a room
 // once. Any of its original copies can then be released as a replacement.
 function offerRoute(data,current,num,den,offer){
- const books=new Map(data.books.map(book=>[book.name,book]))
- const queue=[{book:offer,path:[]}],seen=new Set()
- for(const {book,path} of queue){
-  for(const [i,room] of data.rooms.entries()){
-   if(seen.has(i)||!CrateFair.eligible(book,room))continue
-   seen.add(i)
-   const box=current.boxes[i],next=path.concat({room:i,lot:book.name??null})
-   if(box.filled*den<room.requested*num)return next
-   for(const line of box.lines)queue.push({book:books.get(line.lot),path:next})
-  }
- }
- return []
+ // Use exactly the same equal-cost choice as the batch preview.
+ return boxPlan(data,current,num,den,offer,1,true)
 }
 // Form restoration can occur after the first render. Never store pasted sheets.
 let refreshAppeal=()=>{};
@@ -731,7 +721,8 @@ function batchLimit(data,current,num,den,offer){
 // Internal rooms gain and lose one, so only the last room increases.
 // Cost is the number of original copies displaced from their home rooms.
 // Returning a displaced copy cancels a move, hence negative residual costs.
-function boxPlan(data,current,num,den,offer,count){
+function boxPlan(data,current,num,den,offer,count,routeOnly=false){
+ if(routeOnly && count!==1)throw Error('A route describes one donation')
  const {rooms,books}=data, lots=[...books,offer], start=books.length, offset=lots.length
  const size=offset+rooms.length
  const want=rooms.map((r,i)=>Math.max(0,Math.ceil(r.requested*num/den)-current.boxes[i].filled))
@@ -767,7 +758,17 @@ function boxPlan(data,current,num,den,offer,count){
     (end>=0 && distance[offset+j]===best && prefer(j,end)))){
    end=j;best=distance[offset+j]
   }
+  if(end<0 && routeOnly)return []
   if(end<0)throw Error('Offer exceeds feasible capacity')
+  if(routeOnly){
+   const path=[]
+   for(let room=offset+end;;){
+    const lot=prev[room]
+    path.push({room:room-offset,lot:lots[lot].name??null})
+    if(lot===start)return path.reverse()
+    room=prev[lot]
+   }
+  }
   want[end]--;filled[end]++
   let v=offset+end
   while(v!==start){
