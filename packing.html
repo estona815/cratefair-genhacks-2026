@@ -53,6 +53,13 @@
 #projection article{border-top:1px solid #aeccbb;padding:8px 0;font-size:14px}
 #projection small{display:block}
 #projection strong{display:block;margin:6px 0}
+#appeal{overflow-wrap:anywhere;border-left:4px solid #14695f}
+#appeal select{font:inherit;max-width:100%;padding:9px;border:1px solid #41736b;background:white;color:#173b37;border-radius:8px}
+#ask{display:grid;gap:9px;margin-top:12px}
+#ask article{background:#edf5f1;color:#173b37;padding:12px;border-radius:9px}
+#ask p{margin:4px 0}
+#askTotal{font-size:1.18rem;color:#174e47;display:block;margin-top:12px}
+#appeal summary{font-size:1.12rem;cursor:pointer;font-weight:700}
 </style></head>
 <body><header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true">▥</span>CrateFair</div><span class="descriptor">Book donation packing desk</span><button type="button" id="print">Print slips</button></div></header>
 <main><div class="title-row"><div><p id="sheet">Sample donation</p><h1>Pack the book crates.</h1><div class="lede">Match donated books to classroom requests by language and reading level.</div></div><button id="edit" type="button" class="primary">Edit sheets <span aria-hidden="true">↗</span></button></div>
@@ -81,6 +88,12 @@
 <section class="panel slips"><div class="subhead"><h2>Packing slips</h2><button id="download" type="button">Export TSV</button></div><div id="boxes"></div></section></div>
 <section class="lower"><h2>Books left on the shelf</h2><p id="left"></p></section>
 <section id="floor-proof" class="lower" hidden></section>
+<details class="lower" id="appeal"><summary>What should we ask donors for?</summary>
+<p>Keep every packed copy in place. Choose an exact minimum share for each room. Two out of three rounds to 67% on the dashboard but falls short of a 67% promise.</p>
+<label for="goalShare">At least </label><select id="goalShare"><option value="2/3">Two thirds (2/3)</option><option value="67/100">67%</option><option value="3/4">75%</option><option value="4/5">80%</option><option value="9/10">90%</option><option value="1/1">100%</option></select>
+<div aria-live="polite"><strong id="askTotal"></strong><div id="ask"></div></div>
+<p>One possible request using the fewest language and level combinations. Each room needs the listed number of extra copies. New titles are allowed. Check availability and suitability locally. This preview never changes the slips or export.</p>
+</details>
 <details class="method"><summary>How CrateFair decides</summary><p>A copy must match a requested language and an inclusive reading-level range. The allocator improves the lowest fraction of a request filled, then the next lowest, and continues across all classrooms. Equal plans use a stable ordering. This measures shares of each request. It does not assess a reader’s needs or a book’s suitability.</p></details>
 </main><section class="print-hold"><h1>Packing slips paused</h1><p>The sheet editor is open. No packing slips are included in this printout.</p><p>Choose Build plan to apply the sheets, or Cancel to keep the previous plan. Close the editor before printing again.</p></section><dialog id="editor" aria-labelledby="editor-title" aria-describedby="editor-help"><form method="dialog" id="editForm"><p id="pending-info">Printing is paused while you edit. Build a plan to use these sheets, or cancel to keep the previous plan.</p><div class="subhead"><h2 id="editor-title">Edit packing sheets</h2><button type="button" id="cancel">Close</button></div><p id="editor-help">Paste tab- or comma-separated rows with the headers shown. Use classroom labels only. Your changes stay in this tab.</p><label for="inventory">Donated lots</label><textarea id="inventory" rows="7" autofocus spellcheck="false"></textarea><label for="requests">Classroom requests</label><textarea id="requests" rows="6" spellcheck="false"></textarea><p>Use language codes separated by | for alternatives. Levels run from 1 to 8. Each sheet supports up to 12 rows.</p><p id="error" role="alert"></p><div class="actions"><button type="button" id="reset">Load sample</button><button class="primary" type="submit">Build plan</button></div></form></dialog><span id="notice" role="status" class="sr"></span>
 <script>
@@ -525,6 +538,60 @@ function tieAudit(data, current) {
  panel.ontoggle=update;
  update();
 }
+// With sealed crates, each copy closes one deficit. Minimize distinct
+// language/level profiles with an exact cover of the rooms still short.
+function donationTarget(data,current,num,den){
+ const needs=data.rooms.map((r,i)=>Math.max(0,Math.floor((num*r.requested+den-1)/den)-current.boxes[i].filled))
+ const active=needs.reduce((m,n,i)=>n?m|(1<<i):m,0)
+ const profiles=new Map()
+ for(const lang of [...new Set(data.rooms.flatMap(r=>r.langs))].sort()){
+  for(let level=1;level<=8;level++){
+   const mask=data.rooms.reduce((m,r,i)=>needs[i]&&CrateFair.eligible({lang,level},r)?m|(1<<i):m,0)
+   if(mask&&!profiles.has(mask))profiles.set(mask,{lang,level,mask})
+  }
+ }
+ const memo=new Map([[0,[]]])
+ function solve(mask){
+  if(memo.has(mask))return memo.get(mask)
+  const bit=mask&-mask
+  let best=null
+  for(const p of profiles.values()){
+   if(!(p.mask&bit))continue
+   const tail=solve(mask&~p.mask)
+   if(!best||1+tail.length<best.length)best=[p,...tail]
+   if(best.length===1)break
+  }
+  memo.set(mask,best)
+  return best
+ }
+ let pending=active
+ return solve(active).map(p=>{
+  const ids=data.rooms.map((r,i)=>i).filter(i=>pending&p.mask&(1<<i))
+  pending&=~p.mask
+  return {lang:p.lang,level:p.level,rooms:ids.map(i=>({i,n:needs[i]})),copies:ids.reduce((s,i)=>s+needs[i],0)}
+ })
+}
+function showAppeal(data,current){
+ const menu=get('goalShare')
+ function update(){
+  const groups=donationTarget(data,current,...menu.value.split('/').map(Number))
+  const n=groups.reduce((s,g)=>s+g.copies,0)
+  get('askTotal').textContent=n?n+(n===1?' extra copy':' extra copies')+' · '+groups.length+(groups.length===1?' profile':' profiles'):'Every room already meets this target.'
+  get('ask').replaceChildren()
+  for(const g of groups){
+   const card=node('article',null)
+   card.append(node('strong',g.copies+' × '+g.lang+' · Level '+g.level))
+   for(const row of g.rooms){
+    const b=current.boxes[row.i],line=node('p',null)
+    line.append(packingName(b.room),node('span',' · '+b.filled+' → '+(b.filled+row.n)+' of '+b.requested+' (+'+row.n+')'))
+    card.append(line)
+   }
+   get('ask').append(card)
+  }
+ }
+ menu.onchange=update
+ update()
+}
 function render(data) {
   plan=CrateFair.allocate(data);
   const isSample=sheetKey(data)===sampleKey;
@@ -532,6 +599,7 @@ function render(data) {
   if(get('floor-proof'))explainFloor(data,plan);
   const baseline=CrateFair.firstFit(data);
   compareRooms(data,baseline,plan);
+  showAppeal(data,plan);
   tieAudit(data,plan);
   const code=packingCode(plan);
   get('sheet').textContent=(isSample?'Sample donation':'Your donation')+' · Plan '+code;
