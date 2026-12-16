@@ -65,7 +65,14 @@
 #appeal .donor-note{display:block;min-width:0;grid-column:1/-1;padding:12px 0}
 #appeal .donor-note textarea{display:block;width:100%;min-width:0;box-sizing:border-box;margin:10px 0;font:inherit;line-height:1.4}
 #appeal summary{font-size:1.12rem;cursor:pointer;font-weight:700}
-#total-proof{overflow-wrap:anywhere}#total-proof summary{cursor:pointer;font-weight:700;color:#17483b}#total-proof p{margin:10px 0}#total-proof li{margin:5px 0}</style></head>
+#total-proof{overflow-wrap:anywhere}#total-proof summary{cursor:pointer;font-weight:700;color:#17483b}#total-proof p{margin:10px 0}#total-proof li{margin:5px 0}#levelGuide[hidden]{display:none}
+#levelSummary{font-weight:700;color:#17483b}
+#levelOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,96px),1fr));gap:6px}
+#levelOptions button{display:grid;gap:3px;background:#fff;color:#17483b;border:1px solid #97b9ae;border-radius:9px;padding:9px 4px;font:inherit;cursor:pointer}
+#levelOptions span{font-size:.92em}
+#levelOptions button[aria-pressed=true]{background:#17483b;color:white;box-shadow:inset 0 0 0 3px #17483b,inset 0 0 0 4px white}
+#levelOptions button:focus-visible{outline:3px solid #a14a12;outline-offset:2px}
+</style></head>
 <body><header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true">▥</span>CrateFair</div><span class="descriptor">Book donation packing desk</span><button type="button" id="print">Print slips</button></div></header>
 <main><div class="title-row"><div><p id="sheet">Sample donation</p><h1>Pack the book crates.</h1><div class="lede">Match donated books to classroom requests by language and reading level.</div></div><button id="edit" type="button" class="primary">Edit sheets <span aria-hidden="true">↗</span></button></div>
 <section class="summary" aria-label="Plan summary"><div><span>Copies packed</span><strong id="packed"></strong></div><div><span>Lowest request filled</span><strong id="floor"></strong></div><div><span>Unassigned copies</span><strong id="unused"></strong></div></section>
@@ -104,6 +111,11 @@
 <p>Try one new copy against the same target. Here you can move packed copies, but no room may lose a book overall. Only requested languages are listed.</p>
 <label>Language <select id="offerLang"></select></label>
 <label>Level <select id="offerLevel"></select></label>
+<div id="levelGuide">
+<p id="levelSummary" role="status"></p>
+<div id="levelOptions" role="group" aria-label="Compare one offered copy at each level"></div>
+<p>Select a level to see the route. Moves count packed copies that change rooms. Direct means no move. No gain means one copy cannot reduce the shortfall. Each option starts from the same plan.</p>
+</div>
 <div aria-live="polite"><p id="exchange"></p><ol id="moves"></ol><div id="remaining"></div></div>
 <small>Preview only. Confirm the titles with the rooms and rebuild with the new stock before packing. A fresh plan may choose a different allocation.</small>
 </div>
@@ -729,11 +741,39 @@ function showAppeal(data,current){
    target.append(card)
   }
  }
+ const grid=get('levelOptions')
+ const buttons=Array.from({length:8},(_,i)=>{
+  const button=node('button',null)
+  button.type='button'
+  button.append(node('b','Level '+(i+1)),node('span',''))
+  button.onclick=()=>{level.value=String(i+1);inspectOffer()}
+  return button
+ })
+ grid.replaceChildren(...buttons)
+ function levelOptions(num,den,offer,need){
+  const section=get('levelGuide')
+  section.hidden=!need
+  if(!need){get('levelSummary').textContent='';return}
+  const moves=buttons.map((button,i)=>{
+   const n=offerRoute(data,current,num,den,{lang:offer.lang,level:i+1}).length-1
+   const label=n<0?'No gain':n===0?'Direct':n===1?'1 move':n+' moves'
+   button.lastChild.textContent=label
+   button.setAttribute('aria-label',offer.lang+' level '+(i+1)+', '+label)
+   button.setAttribute('aria-pressed',String(offer.level===i+1))
+   return n
+  })
+  const possible=moves.filter(n=>n>=0)
+  const best=Math.min(...possible)
+  const levels=moves.flatMap((n,i)=>n===best?[i+1]:[])
+  get('levelSummary').textContent=offer.lang+' · '+(!levels.length?'No level reduces this shortfall.':
+   (best===0?'No packed books need to move':best===1?'Fewest moves: 1':'Fewest moves: '+best)+' at '+(levels.length===1?'level ':'levels ')+levels.join(', ')+'.')
+ }
  function inspectOffer(){
   const [num,den]=menu.value.split('/').map(Number)
   const offer={lang:lang.value,level:Number(level.value)}
   const route=offerRoute(data,current,num,den,offer)
   const need=current.boxes.reduce((s,b)=>s+Math.max(0,Math.ceil(b.requested*num/den)-b.filled),0)
+  levelOptions(num,den,offer,need)
   const list=get('moves')
   list.replaceChildren()
   get('exchange').textContent=!need?'Every room already meets this target.':!route.length?'This copy cannot reduce the shortfall while preserving room counts.':
