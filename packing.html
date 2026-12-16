@@ -59,6 +59,9 @@
 #ask article{background:#edf5f1;color:#173b37;padding:12px;border-radius:9px}
 #ask p{margin:4px 0}
 #askTotal{font-size:1.18rem;color:#174e47;display:block;margin-top:12px}
+#offer{margin-top:18px;padding:14px;background:#eef6f3;border-radius:12px}
+#offer h3{margin:0}#offer label{display:inline-block;margin:4px 12px 4px 0}
+#exchange{font-weight:700;color:#174e47}#moves{padding-left:24px}#moves li{margin:6px 0}
 #appeal summary{font-size:1.12rem;cursor:pointer;font-weight:700}
 </style></head>
 <body><header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true">▥</span>CrateFair</div><span class="descriptor">Book donation packing desk</span><button type="button" id="print">Print slips</button></div></header>
@@ -93,6 +96,14 @@
 <label for="goalShare">At least </label><select id="goalShare"><option value="2/3">Two thirds (2/3)</option><option value="67/100">67%</option><option value="3/4">75%</option><option value="4/5">80%</option><option value="9/10">90%</option><option value="1/1">100%</option></select>
 <div aria-live="polite"><strong id="askTotal"></strong><div id="ask"></div></div>
 <p>One possible request using the fewest language and level combinations. Each room needs the listed number of extra copies. New titles are allowed. Check availability and suitability locally. This preview never changes the slips or export.</p>
+<div id="offer">
+<h3>Could one different book help?</h3>
+<p>Try one new copy against the same target. Here you can move packed copies, but no room may lose a book overall. Only requested languages are listed.</p>
+<label>Language <select id="offerLang"></select></label>
+<label>Level <select id="offerLevel"></select></label>
+<div aria-live="polite"><p id="exchange"></p><ol id="moves"></ol></div>
+<small>Preview only. Confirm the titles with the rooms and rebuild with the new stock before packing. A fresh plan may choose a different allocation.</small>
+</div>
 </details>
 <details class="method"><summary>How CrateFair decides</summary><p>A copy must match a requested language and an inclusive reading-level range. The allocator improves the lowest fraction of a request filled, then the next lowest, and continues across all classrooms. Equal plans use a stable ordering. This measures shares of each request. It does not assess a reader’s needs or a book’s suitability.</p></details>
 </main><section class="print-hold"><h1>Packing slips paused</h1><p>The sheet editor is open. No packing slips are included in this printout.</p><p>Choose Build plan to apply the sheets, or Cancel to keep the previous plan. Close the editor before printing again.</p></section><dialog id="editor" aria-labelledby="editor-title" aria-describedby="editor-help"><form method="dialog" id="editForm"><p id="pending-info">Printing is paused while you edit. Build a plan to use these sheets, or cancel to keep the previous plan.</p><div class="subhead"><h2 id="editor-title">Edit packing sheets</h2><button type="button" id="cancel">Close</button></div><p id="editor-help">Paste tab- or comma-separated rows with the headers shown. Use classroom labels only. Your changes stay in this tab.</p><label for="inventory">Donated lots</label><textarea id="inventory" rows="7" autofocus spellcheck="false"></textarea><label for="requests">Classroom requests</label><textarea id="requests" rows="6" spellcheck="false"></textarea><p>Use language codes separated by | for alternatives. Levels run from 1 to 8. Each sheet supports up to 12 rows.</p><p id="error" role="alert"></p><div class="actions"><button type="button" id="reset">Load sample</button><button class="primary" type="submit">Build plan</button></div></form></dialog><span id="notice" role="status" class="sr"></span>
@@ -571,9 +582,48 @@ function donationTarget(data,current,num,den){
   return {lang:p.lang,level:p.level,rooms:ids.map(i=>({i,n:needs[i]})),copies:ids.reduce((s,i)=>s+needs[i],0)}
  })
 }
+// Breadth-first search through the currently packed lots. Enter a room
+// once. Any of its original copies can then be released as a replacement.
+function offerRoute(data,current,num,den,offer){
+ const books=new Map(data.books.map(book=>[book.name,book]))
+ const queue=[{book:offer,path:[]}],seen=new Set()
+ for(const {book,path} of queue){
+  for(const [i,room] of data.rooms.entries()){
+   if(seen.has(i)||!CrateFair.eligible(book,room))continue
+   seen.add(i)
+   const box=current.boxes[i],next=path.concat({room:i,lot:book.name??null})
+   if(box.filled*den<room.requested*num)return next
+   for(const line of box.lines)queue.push({book:books.get(line.lot),path:next})
+  }
+ }
+ return []
+}
 function showAppeal(data,current){
  const menu=get('goalShare')
+ const lang=get('offerLang'),level=get('offerLevel')
+ lang.replaceChildren(...[...new Set(data.rooms.flatMap(r=>r.langs))].sort().map(l=>new Option(l,l)))
+ level.replaceChildren(...Array.from({length:8},(_,i)=>new Option(i+1,i+1)))
+ function inspectOffer(){
+  const [num,den]=menu.value.split('/').map(Number)
+  const offer={lang:lang.value,level:Number(level.value)}
+  const route=offerRoute(data,current,num,den,offer)
+  const need=current.boxes.reduce((s,b)=>s+Math.max(0,Math.ceil(b.requested*num/den)-b.filled),0)
+  const list=get('moves')
+  list.replaceChildren()
+  get('exchange').textContent=!need?'Every room already meets this target.':!route.length?'This copy cannot reduce the shortfall while preserving room counts.':
+   (route.length===1?'Direct match.':(route.length-1)+' packed '+(route.length===2?'copy moves.':'copies move.'))+
+   (need===1?' Every room now meets the target.':' Still needed: '+(need-1)+' more '+(need===2?'copy.':'copies.'))
+  for(const [j,step] of route.entries()){
+   const row=node('li',null)
+   if(!j)row.append('Give the offered copy to ')
+   else row.append('Move one copy of ',packingName(step.lot),' from ',packingName(data.rooms[route[j-1].room].name),' to ')
+   row.append(packingName(data.rooms[step.room].name),'.')
+   list.append(row)
+  }
+ }
+ lang.onchange=level.onchange=inspectOffer
  function update(){
+  inspectOffer()
   const groups=donationTarget(data,current,...menu.value.split('/').map(Number))
   const n=groups.reduce((s,g)=>s+g.copies,0)
   get('askTotal').textContent=n?n+(n===1?' extra copy':' extra copies')+' · '+groups.length+(groups.length===1?' profile':' profiles'):'Every room already meets this target.'
