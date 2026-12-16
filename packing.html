@@ -121,6 +121,7 @@
 <summary>How many of this kind could help?</summary>
 <p>Start again from the printed plan. Count only new books of the selected language and level that close a gap to the selected target. Every room keeps at least its original count.</p>
 <div id="batchResult" role="status" aria-atomic="true"></div>
+<div id="boxPlan" style="border-top:1px solid #91b5a7;padding:12px 0;overflow-wrap:anywhere"></div>
 <small>This separate calculation may move several packed copies. It excludes loose stock. The exchange steps and donor note above still describe one offer. Confirm titles locally.</small>
 </details>
 <small>Preview only. Confirm the titles with the rooms and rebuild with the new stock before packing. A fresh plan may choose a different allocation.</small>
@@ -726,8 +727,98 @@ function batchLimit(data,current,num,den,offer){
  const proof=packingCeiling({rooms,books:[...books,{...offer,copies:gap}]})
  return {gap,direct,gain:proof.limit-current.packed,proof}
 }
+// One path adds one donated book. Each room starts at its original fill.
+// Internal rooms gain and lose one, so only the last room increases.
+// Cost is the number of original copies displaced from their home rooms.
+// Returning a displaced copy cancels a move, hence negative residual costs.
+function boxPlan(data,current,num,den,offer,count){
+ const {rooms,books}=data, lots=[...books,offer], start=books.length, offset=lots.length
+ const size=offset+rooms.length
+ const want=rooms.map((r,i)=>Math.max(0,Math.ceil(r.requested*num/den)-current.boxes[i].filled))
+ const home=lots.map(b=>current.boxes.map(box=>box.lines.find(x=>x.lot===b.name)?.count||0))
+ home[start].fill(0)
+ const flow=home.map(row=>row.slice())
+ const links=lots.flatMap((b,i)=>rooms.flatMap((r,j)=>CrateFair.eligible(b,r)?[[i,j]]:[]))
+ for(let copy=0;copy<count;copy++){
+  const distance=Array(size).fill(Infinity),prev=Array(size).fill(-1)
+  distance[start]=0
+  for(let round=1;round<size;round++){
+   let changed=false
+   for(const [i,j] of links){
+    const room=offset+j,amount=flow[i][j],base=home[i][j]
+    const add=distance[i]-(amount<base?1:0)
+    if(add<distance[room]){distance[room]=add;prev[room]=i;changed=true}
+    const remove=distance[room]+(amount<=base?1:0)
+    if(amount && i!==start && remove<distance[i]){
+     distance[i]=remove;prev[i]=room;changed=true
+    }
+   }
+   if(!changed)break
+  }
+  let end=-1,best=Infinity
+  for(let j=0;j<rooms.length;j++)if(want[j] && distance[offset+j]<best){
+   end=j;best=distance[offset+j]
+  }
+  if(end<0)throw Error('Offer exceeds feasible capacity')
+  want[end]--
+  let v=offset+end
+  while(v!==start){
+   const u=prev[v]
+   if(v>=offset)flow[u][v-offset]++
+   else flow[v][u-offset]--
+   v=u
+  }
+ }
+ const transfers=[]
+ for(let i=0;i<books.length;i++){
+  const change=flow[i].map((n,j)=>n-home[i][j])
+  for(let from=0;from<rooms.length;from++)while(change[from]<0){
+   const to=change.findIndex(n=>n>0),copies=Math.min(-change[from],change[to])
+   transfers.push({lot:books[i].name,from,to,copies})
+   change[from]+=copies;change[to]-=copies
+  }
+ }
+ return {donations:flow[start],transfers,moved:transfers.reduce((s,t)=>s+t.copies,0)}
+}
+function showBoxPlan(data,current,num,den,offer,gain){
+ const host=get('boxPlan')
+ host.replaceChildren()
+ if(!gain)return
+ const label=node('label','Copies to accept '),select=node('select',null)
+ select.id='acceptCount'
+ select.autocomplete='off'
+ for(let i=1;i<=gain;i++)select.add(new Option(String(i),String(i)))
+ select.value=String(gain)
+ label.append(select)
+ const detail=node('div',null)
+ detail.setAttribute('role','status')
+ host.append(label,detail)
+ function draw(){
+  const n=Number(select.value)
+  const plan=boxPlan(data,current,num,den,offer,n)
+  const name=i=>packingName(data.rooms[i].name)
+  const list=node('ul',null)
+  plan.donations.forEach((copies,i)=>{
+   if(!copies)return
+   const line=node('li','Add '+copies+' new to ')
+   line.append(name(i))
+   list.append(line)
+  })
+  for(const t of plan.transfers){
+   const line=node('li','Move '+t.copies+' × ')
+   line.append(packingName(t.lot),' from ',name(t.from),' to ',name(t.to))
+   list.append(line)
+  }
+  detail.replaceChildren(node('p','Accept '+n+' · Minimum packed copies to move: '+plan.moved+'.'),list,
+   node('p','Start from the original crates each time. Set aside the books marked Move before refilling. New copies do not count as moves.'))
+ }
+ select.onchange=draw
+ draw()
+}
+
 function showBatch(data,current,num,den,offer){
  const {gap,direct,gain,proof}=batchLimit(data,current,num,den,offer)
+ showBoxPlan(data,current,num,den,offer,gain)
  const view=get('batchResult')
  view.replaceChildren(node('strong',offer.lang+' · Level '+offer.level+' · '+gap+' missing before any offer'))
  if(!gap){view.append(node('p','The target is already met.'));return}
@@ -753,11 +844,13 @@ function showAppeal(data,current){
  level.replaceChildren(...Array.from({length:8},(_,i)=>new Option(i+1,i+1)))
  const sample=sheetKey(data)===sampleKey;
  const controls=[menu,lang,level];
+ let savedCount=null;
  let selected=controls.map(el=>el.value);
- function rememberOffer(){
+ function rememberOffer(count=null){
+  savedCount=count;
   selected=controls.map(el=>el.value);
   if(!sample)return;
-  try{history.replaceState({...history.state,crateSampleOffer:selected},'')}catch(_){}
+  try{history.replaceState({...history.state,crateSampleOffer:selected,crateBoxCount:count},'')}catch(_){}
  }
  refreshAppeal=()=>{
   const saved=sample && history.state?.crateSampleOffer;
@@ -767,6 +860,12 @@ function showAppeal(data,current){
    el.value=valid?values[i]:selected[i];
   });
   update();
+  const qty=get('acceptCount')
+  const count=sample?history.state?.crateBoxCount:savedCount
+  if(qty && Number.isInteger(count) && count>0 && count<=qty.options.length){
+   qty.value=String(count)
+   qty.onchange()
+  }
  };
  // Construct the draft from aggregate fields only, never from the packing cards.
  function donorNote(target,groups,offer=null){
@@ -836,6 +935,8 @@ function showAppeal(data,current){
   const route=offerRoute(data,current,num,den,offer)
   const need=current.boxes.reduce((s,b)=>s+Math.max(0,Math.ceil(b.requested*num/den)-b.filled),0)
   showBatch(data,current,num,den,offer)
+  const qty=get('acceptCount')
+  if(qty)qty.addEventListener('change',()=>rememberOffer(Number(qty.value)))
   levelOptions(num,den,offer,need)
   const list=get('moves')
   list.replaceChildren()
@@ -932,7 +1033,7 @@ get('editForm').onsubmit=e=>{
   try{const data=CrateFair.parse(inventory,requests);render(data);
     try {
      const state={...history.state};
-     delete state.crateSampleOffer;
+     delete state.crateSampleOffer;delete state.crateBoxCount;
      if(samplePlan)state.crateSampleOffer=['goalShare','offerLang','offerLevel'].map(id=>get(id).value);
      history.replaceState(state,'');
     }catch(_){}
